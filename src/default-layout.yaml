@@ -1,0 +1,11 @@
+# Ersatzlayout, falls kein Theme von VPX gefunden wird
+elements:
+  - { type: media, rect: [0, 0, 1, 1], attract: true, source: "table-type:Playfield", fit: cover, blur: true }
+  - { type: media, rect: [0, 0, 1, 0.68], attract: true, source: "table-type:Playfield", rotation: auto }
+  - type: text
+    rect: [0.03, 0.02, 0.5, 0.3]
+    font: 0.018
+    markdown: "# {title}\n{manufacturer}{#year} ({year}){/year}"
+  - type: wheel
+    rect: [0, 0.7, 1, 0.22]
+    band: [[0, 0.05, 0.65], [0.35, 0.05, 0.65], [0.5, 0.1, 1.0], [0.65, 0.05, 0.65], [1, 0.05, 0.65]]

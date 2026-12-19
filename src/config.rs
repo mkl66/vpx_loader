@@ -1,0 +1,343 @@
+//! Eigene Einstellungen (config.json) und Lesezugriff auf die VPinballX.ini.
+
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static GERMAN: AtomicBool = AtomicBool::new(true);
+
+pub fn set_german(on: bool) {
+    GERMAN.store(on, Ordering::Relaxed);
+}
+
+/// Wählt den Text der eingestellten Sprache.
+pub fn tr<'a>(de: &'a str, en: &'a str) -> &'a str {
+    if GERMAN.load(Ordering::Relaxed) { de } else { en }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Sort {
+    Title,
+    Year,
+    Manufacturer,
+    LastPlayed,
+    PlayCount,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Filter {
+    None,
+    Favorites,
+    Tag(String),
+    Manufacturer(String),
+    Decade(i32),
+    Type(TableType),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum TableType {
+    SolidState,
+    Electromechanical,
+    Original,
+}
+
+impl TableType {
+    pub const ALL: [Self; 3] = [Self::SolidState, Self::Electromechanical, Self::Original];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SolidState => "Solid State",
+            Self::Electromechanical => tr("Elektromechanisch", "Electromechanical"),
+            Self::Original => "Original",
+        }
+    }
+
+    /// Aus dem Eintrag "Type" der .info (SS, EM, PM, Original). Eigenkreationen stehen dort oft als SS, deshalb geht der
+    /// Hersteller "Original" vor. Ohne Eintrag entscheidet das Baujahr: Ab 1977 wurde elektronisch gebaut.
+    pub fn of(entry: &str, manufacturer: &str, year: i32) -> Option<Self> {
+        let e = entry.trim().to_lowercase();
+        if manufacturer.trim().to_lowercase().starts_with("original") || e.starts_with("orig") {
+            return Some(Self::Original);
+        }
+        match e.as_str() {
+            "ss" | "solid state" => Some(Self::SolidState),
+            "em" | "pm" | "electromechanical" | "electro-mechanical" | "electromechanic" => Some(Self::Electromechanical),
+            _ if year >= 1977 => Some(Self::SolidState),
+            _ if year > 0 => Some(Self::Electromechanical),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Fit {
+    Contain,
+    Cover,
+    Stretch,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub german: bool,
+    pub vpx_exe: String,
+    /// Eigene Einstellungsdatei für VPX; leer: die VPinballX.ini aus dem Einstellungsordner
+    pub vpx_ini: String,
+    pub ffmpeg: String,
+    pub table_folders: Vec<String>,
+    pub theme: String,
+    pub last_table: String,
+    pub last_playlist: String,
+    /// Medien für Playlists; leer: "Frontend Media" neben dem Programm oder bei VPX
+    #[serde(alias = "wheel_folder")]
+    pub media_folder: String,
+    pub sort: Sort,
+    pub sort_ascending: bool,
+    pub ignore_articles: bool,
+    pub filter: Filter,
+    pub jukebox_delay: u32,
+    pub jukebox_period: u32,
+    pub jukebox_hide_overlays: bool,
+    pub table_audio: bool,
+    pub table_audio_volume: u32,
+    pub launch_audio: bool,
+    pub loading_video: bool,
+    pub loading_sound: bool,
+    pub loading_volume: u32,
+    pub loading_fit: Fit,
+    pub loading_progress: bool,
+    /// Mindestanzeigedauer in Sekunden, auch wenn der Tisch früher bereit ist
+    pub loading_min_secs: u32,
+    /// Ersatzvideo für Tische ohne eigenes Loading-Video
+    pub loading_fallback: String,
+    /// Weitere Ordner mit Loading-Videos, z. B. aus PinUP Popper
+    pub loading_folders: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            german: crate::win::ui_is_german(),
+            vpx_exe: String::new(),
+            vpx_ini: String::new(),
+            ffmpeg: String::new(),
+            table_folders: vec![],
+            theme: String::new(),
+            last_table: String::new(),
+            last_playlist: String::new(),
+            media_folder: String::new(),
+            sort: Sort::Title,
+            sort_ascending: true,
+            ignore_articles: false,
+            filter: Filter::None,
+            jukebox_delay: 120,
+            jukebox_period: 10,
+            jukebox_hide_overlays: true,
+            table_audio: true,
+            table_audio_volume: 100,
+            launch_audio: true,
+            loading_video: true,
+            loading_sound: true,
+            loading_volume: 100,
+            loading_fit: Fit::Contain,
+            loading_progress: true,
+            loading_min_secs: 0,
+            loading_fallback: String::new(),
+            loading_folders: vec![],
+        }
+    }
+}
+
+impl Config {
+    /// Lädt die config.json. Beim ersten Start werden die Frontend-Einstellungen
+    /// von VPX übernommen. Eine unlesbare Datei wird gesichert, nicht überschrieben.
+    pub fn load(dir: &Path, ini: &Ini) -> Self {
+        let file = dir.join("config.json");
+        let mut cfg = match std::fs::read_to_string(&file) {
+            Ok(s) => serde_json::from_str(s.trim_start_matches('\u{feff}')).unwrap_or_else(|_| {
+                let _ = std::fs::rename(&file, dir.join("config.defekt.json"));
+                Self::from_ini(ini)
+            }),
+            Err(_) => Self::from_ini(ini),
+        };
+        if cfg.vpx_exe.is_empty() {
+            cfg.vpx_exe = crate::win::registered_vpx().unwrap_or_default();
+        }
+        cfg
+    }
+
+    fn from_ini(ini: &Ini) -> Self {
+        let f = |k: &str| ini.get("Frontend", k);
+        let n = |k: &str, d: f64| ini.num("Frontend", k, d);
+        let v = f("NavFilterValue").to_string();
+        Self {
+            table_folders: split_list(f("TableFolders")),
+            theme: f("Theme").to_string(),
+            last_table: f("LastTable").to_string(),
+            jukebox_delay: n("JukeboxIdleDelay", 120.0) as u32,
+            jukebox_period: (n("JukeboxTablePeriod", 10.0) as u32).max(1),
+            jukebox_hide_overlays: n("JukeboxHideOverlays", 1.0) != 0.0,
+            table_audio: n("TableAudio", 1.0) != 0.0,
+            table_audio_volume: n("TableAudioVolume", 100.0) as u32,
+            launch_audio: n("LaunchAudio", 1.0) != 0.0,
+            sort_ascending: n("NavSortAscending", 1.0) != 0.0,
+            ignore_articles: n("NavSortIgnoreArticles", 0.0) != 0.0,
+            sort: match n("NavSort", 0.0) as i32 {
+                1 => Sort::Year,
+                2 => Sort::Manufacturer,
+                3 => Sort::LastPlayed,
+                4 => Sort::PlayCount,
+                _ => Sort::Title,
+            },
+            filter: match n("NavFilter", 0.0) as i32 {
+                1 => Filter::Favorites,
+                2 => Filter::Tag(v),
+                3 => Filter::Manufacturer(v),
+                4 => v.parse().map(Filter::Decade).unwrap_or(Filter::None),
+                _ => Filter::None,
+            },
+            ..Default::default()
+        }
+    }
+
+    pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+        write_atomic(&dir.join("config.json"), &serde_json::to_string_pretty(self)?)
+    }
+}
+
+pub fn split_list(s: &str) -> Vec<String> {
+    s.split(';').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
+}
+
+/// Schreibt über eine Nachbardatei, damit ein Abbruch nie eine halbe Datei hinterlässt.
+pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = PathBuf::from(tmp);
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+/// VPinballX.ini, nur lesend. Schlüssel ohne Beachtung der Groß-/Kleinschreibung.
+#[derive(Default)]
+pub struct Ini {
+    map: HashMap<(String, String), String>,
+}
+
+impl Ini {
+    pub fn load(path: &Path) -> Self {
+        let bytes = std::fs::read(path).unwrap_or_default();
+        Self::parse(&String::from_utf8_lossy(&bytes))
+    }
+
+    pub fn parse(text: &str) -> Self {
+        let mut map = HashMap::new();
+        let mut section = String::new();
+        for line in text.trim_start_matches('\u{feff}').lines().map(str::trim) {
+            if line.starts_with(';') || line.starts_with('#') {
+                continue;
+            }
+            if let Some(s) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                section = s.to_lowercase();
+            } else if let Some((k, v)) = line.split_once('=') {
+                map.insert((section.clone(), k.trim().to_lowercase()), v.trim().to_string());
+            }
+        }
+        Self { map }
+    }
+
+    pub fn get(&self, section: &str, key: &str) -> &str {
+        self.map.get(&(section.to_lowercase(), key.to_lowercase())).map_or("", String::as_str)
+    }
+
+    pub fn num(&self, section: &str, key: &str, default: f64) -> f64 {
+        self.get(section, key).parse().unwrap_or(default)
+    }
+
+    /// Fensterposition (x, y, b, h) einer Ausgabe in Pixeln des Desktops.
+    pub fn window(&self, section: &str, name: &str) -> Option<[i32; 4]> {
+        // "XG27AQDMG [0, 0]" trägt die Lage des Bildschirms im Namen
+        let display = self.get(section, &format!("{name}Display"));
+        let origin = display
+            .rsplit_once('[')
+            .and_then(|(_, p)| p.strip_suffix(']')?.split_once(','))
+            .and_then(|(x, y)| Some((x.trim().parse::<i32>().ok()?, y.trim().parse::<i32>().ok()?)))
+            .unwrap_or((0, 0));
+        if self.num(section, &format!("{name}FullScreen"), 0.0) != 0.0 {
+            let (w, h) = crate::win::monitor_size(origin.0, origin.1);
+            return Some([origin.0, origin.1, w, h]);
+        }
+        let n = |k: &str| self.get(section, &format!("{name}{k}")).parse::<f64>().ok().map(|v| v as i32);
+        let (w, h) = (n("Width")?, n("Height")?);
+        if w < 16 || h < 16 {
+            return None;
+        }
+        Some([origin.0 + n("WndX").unwrap_or(0), origin.1 + n("WndY").unwrap_or(0), w, h])
+    }
+}
+
+/// Ordner der VPX-Einstellungen: der höchste vorhandene Versionsordner ab 10.9.
+pub fn default_prefs() -> PathBuf {
+    let base = crate::win::vpx_prefs_base().join("VPinballX");
+    std::fs::read_dir(&base)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_str()?.to_string();
+            let (a, b) = name.split_once('.')?;
+            let v: (u32, u32) = (a.parse().ok()?, b.parse().ok()?);
+            (v >= (10, 9) && e.path().join("VPinballX.ini").is_file()).then_some((v, e.path()))
+        })
+        .max()
+        .map_or(base, |(_, p)| p)
+}
+
+/// ffmpeg: Einstellung, dann neben dem Programm, dann im PATH.
+pub fn find_ffmpeg(configured: &str) -> Option<PathBuf> {
+    let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+    let mut candidates = vec![PathBuf::from(configured)];
+    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)) {
+        candidates.push(d.join(&name));
+    }
+    if let Some(p) = std::env::var_os("PATH") {
+        candidates.extend(std::env::split_paths(&p).map(|d| d.join(&name)));
+    }
+    candidates.into_iter().find(|p| crate::win::is_program(p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ini_window_uses_display_origin() {
+        let i = Ini::parse(
+            "\u{feff}[Player]\nPlayfieldDisplay = TV X [2560, -10]\nPlayfieldFullScreen = 0\nPlayfieldWndX = 100\nPlayfieldWndY = 5\nPlayfieldWidth = 1064\nPlayfieldHeight = 1440\n; Kommentar = 1\n[Topper]\nTopperWidth=\n",
+        );
+        assert_eq!(i.window("Player", "Playfield"), Some([2660, -5, 1064, 1440]));
+        assert_eq!(i.window("Topper", "Topper"), None);
+        assert_eq!(i.get("player", "kommentar"), "");
+    }
+
+    #[test]
+    fn first_start_imports_vpx_settings() {
+        use TableType::*;
+        for (e, m, y, want) in [
+            ("SS", "Stern", 2009, Some(SolidState)), ("EM", "Bally", 1976, Some(Electromechanical)), ("Original", "Spooky Pinball", 2014, Some(Original)),
+            ("SS", "Original", 2026, Some(Original)), ("", "Gottlieb", 1957, Some(Electromechanical)), ("", "Gottlieb", 1979, Some(SolidState)), ("", "", 0, None),
+        ] {
+            assert_eq!(TableType::of(e, m, y), want, "{e} {m} {y}");
+        }
+        let i = Ini::parse("[Frontend]\nTableFolders = D:\\a; D:\\b\nNavSort = 3\nNavFilter = 4\nNavFilterValue = 1990\nJukeboxIdleDelay =\n");
+        let c = Config::from_ini(&i);
+        assert_eq!(c.table_folders, ["D:\\a", "D:\\b"]);
+        assert_eq!((c.sort, c.filter, c.jukebox_delay), (Sort::LastPlayed, Filter::Decade(1990), 120));
+    }
+}

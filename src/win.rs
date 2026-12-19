@@ -1,0 +1,206 @@
+//! Windows-Funktionen: Fenster finden, anordnen und in den Vordergrund holen.
+
+use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, Win32WindowHandle, WindowHandle};
+use std::path::{Path, PathBuf};
+use windows_sys::Win32::Foundation::*;
+use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+use windows_sys::Win32::Graphics::Dwm::DwmFlush;
+use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::Registry::*;
+use windows_sys::Win32::System::Threading::{AttachThreadInput, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, GetCurrentThreadId};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+use windows_sys::Win32::UI::WindowsAndMessaging::*;
+
+pub type Win = HWND;
+/// Fensterklasse der Windows-Dialoge
+pub const DIALOG: &str = "#32770";
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain([0]).collect()
+}
+
+pub fn ui_is_german() -> bool {
+    unsafe { GetUserDefaultUILanguage() & 0x3ff == 0x07 }
+}
+
+pub fn key_down(vk: i32) -> bool {
+    unsafe { GetAsyncKeyState(vk) as u16 & 0x8000 != 0 }
+}
+
+fn pid_of(h: HWND) -> u32 {
+    let mut pid = 0;
+    unsafe { GetWindowThreadProcessId(h, &mut pid) };
+    pid
+}
+
+/// Hat ein Fenster dieses Programms den Fokus?
+pub fn we_are_foreground() -> bool {
+    is_foreground(std::process::id())
+}
+
+pub fn is_foreground(pid: u32) -> bool {
+    unsafe { pid_of(GetForegroundWindow()) == pid }
+}
+
+/// Sichtbare Hauptfenster eines Prozesses mit ihrer Fensterklasse.
+pub fn windows_of(pid: u32) -> Vec<(HWND, String)> {
+    struct Ctx(u32, Vec<(HWND, String)>);
+    unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> i32 {
+        let ctx = unsafe { &mut *(l as *mut Ctx) };
+        if pid_of(h) == ctx.0 && unsafe { IsWindowVisible(h) } != 0 {
+            let mut buf = [0u16; 128];
+            let n = unsafe { GetClassNameW(h, buf.as_mut_ptr(), 128) }.max(0) as usize;
+            ctx.1.push((h, String::from_utf16_lossy(&buf[..n])));
+        }
+        1
+    }
+    let mut ctx = Ctx(pid, vec![]);
+    unsafe { EnumWindows(Some(cb), &mut ctx as *mut Ctx as LPARAM) };
+    ctx.1
+}
+
+/// Wartet auf den nächsten Bildwechsel des Monitors. false: Windows gibt gerade keinen Takt vor
+pub fn wait_for_refresh() -> bool {
+    unsafe { DwmFlush() >= 0 }
+}
+
+/// Eigenes Fenster anhand des Titels.
+pub fn own_window(title: &str) -> Option<HWND> {
+    let h = unsafe { FindWindowW(std::ptr::null(), wide(title).as_ptr()) };
+    (!h.is_null() && pid_of(h) == std::process::id()).then_some(h)
+}
+
+/// Setzt Lage und Größe in Pixeln. Liefert true, wenn das Fenster bereits richtig liegt.
+pub fn place(h: HWND, [x, y, w, hh]: [i32; 4]) -> bool {
+    unsafe {
+        let mut r: RECT = std::mem::zeroed();
+        GetWindowRect(h, &mut r);
+        if (r.left, r.top, r.right - r.left, r.bottom - r.top) == (x, y, w, hh) {
+            return true;
+        }
+        SetWindowPos(h, std::ptr::null_mut(), x, y, w, hh, SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+    false
+}
+
+/// Ändert nur die Stapelfolge: hinter `after` oder an eine der HWND_*-Positionen.
+fn restack(h: HWND, after: HWND) {
+    unsafe { SetWindowPos(h, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
+}
+
+pub fn set_topmost(h: HWND, on: bool) {
+    restack(h, if on { HWND_TOPMOST } else { HWND_NOTOPMOST });
+}
+
+pub fn place_behind(h: HWND, front: HWND) {
+    restack(h, front);
+}
+
+pub fn raise(h: HWND) {
+    restack(h, HWND_TOP);
+}
+
+/// Holt ein Fenster nach vorn und gibt ihm die Tastatur.
+pub fn focus(h: HWND) {
+    unsafe {
+        let me = GetCurrentThreadId();
+        let other = GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut());
+        let attach = other != 0 && other != me && AttachThreadInput(me, other, 1) != 0;
+        BringWindowToTop(h);
+        SetForegroundWindow(h);
+        if attach {
+            AttachThreadInput(me, other, 0);
+        }
+    }
+}
+
+pub fn monitor_size(x: i32, y: i32) -> (i32, i32) {
+    unsafe {
+        let m = MonitorFromPoint(POINT { x: x + 1, y: y + 1 }, MONITOR_DEFAULTTOPRIMARY);
+        let mut i: MONITORINFO = std::mem::zeroed();
+        i.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(m, &mut i);
+        (i.rcMonitor.right - i.rcMonitor.left, i.rcMonitor.bottom - i.rcMonitor.top)
+    }
+}
+
+/// Die EXE, die in Windows für .vpx-Dateien eingetragen ist.
+pub fn registered_vpx() -> Option<String> {
+    let mut buf = [0u16; 1024];
+    let mut len = (buf.len() * 2) as u32;
+    let key = wide(r"VPinballX.Table\shell\open\command");
+    let err = unsafe {
+        RegGetValueW(HKEY_CLASSES_ROOT, key.as_ptr(), std::ptr::null(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr().cast(), &mut len)
+    };
+    if err != 0 {
+        return None;
+    }
+    let s = String::from_utf16_lossy(&buf[..len as usize / 2]);
+    let exe = s.trim_start().strip_prefix('"')?.split('"').next()?.to_string();
+    Path::new(&exe).is_file().then_some(exe)
+}
+
+pub fn ui_font(bold: bool) -> PathBuf {
+    let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or_else(|| r"C:\Windows".into())).join("Fonts");
+    dir.join(if bold { "segoeuib.ttf" } else { "segoeui.ttf" })
+}
+
+/// Hier liegt der Ordner mit den eigenen Einstellungen
+pub fn config_base() -> PathBuf {
+    PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
+}
+
+/// Hier legt VPX seinen Ordner "VPinballX" an
+pub fn vpx_prefs_base() -> PathBuf {
+    config_base()
+}
+
+/// Startet ein Programm ohne Konsolenfenster
+pub fn hide_console(c: &mut std::process::Command, low_priority: bool) {
+    use std::os::windows::process::CommandExt;
+    c.creation_flags(CREATE_NO_WINDOW | if low_priority { BELOW_NORMAL_PRIORITY_CLASS } else { 0 });
+}
+
+pub fn is_program(p: &Path) -> bool {
+    p.is_file()
+}
+
+/// Anteil eines Fensters in Prozent, der in `area` liegt
+pub fn overlap_percent(h: HWND, [x, y, w, hh]: [i32; 4]) -> i64 {
+    let mut r: RECT = unsafe { std::mem::zeroed() };
+    unsafe { GetWindowRect(h, &mut r) };
+    let a = (r.right.min(x + w) - r.left.max(x)).max(0) as i64 * (r.bottom.min(y + hh) - r.top.max(y)).max(0) as i64;
+    let own = (r.right - r.left) as i64 * (r.bottom - r.top) as i64;
+    if own > 0 { a * 100 / own } else { 0 }
+}
+
+/// Läuft das Programm schon, kommt sein Fenster nach vorn.
+pub fn bring_running_to_front(title: &str) -> bool {
+    let h = unsafe { FindWindowW(std::ptr::null(), wide(title).as_ptr()) };
+    if h.is_null() {
+        return false;
+    }
+    focus(h);
+    true
+}
+
+/// Unser Fenster als Besitzer eines Auswahldialogs, damit er sicher davor liegt
+pub struct DialogOwner(std::num::NonZeroIsize);
+
+pub fn dialog_owner(title: &str) -> Option<DialogOwner> {
+    std::num::NonZeroIsize::new(own_window(title)? as isize).map(DialogOwner)
+}
+
+impl HasWindowHandle for DialogOwner {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        // Das Fenster besteht, solange das Programm läuft
+        Ok(unsafe { WindowHandle::borrow_raw(Win32WindowHandle::new(self.0).into()) })
+    }
+}
+
+impl HasDisplayHandle for DialogOwner {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        Ok(DisplayHandle::windows())
+    }
+}
+

@@ -1,0 +1,43 @@
+[package]
+name = "vpx_loader"
+version = "1.0.0"
+edition = "2024"
+description = "Frontend für Visual Pinball X 10.9 mit Playlists und Loading-Videos"
+repository = "https://github.com/mkl66/vpx_loader"
+license-file = "LICENSE"
+
+[build-dependencies]
+winresource = "0.1"
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = ["glow", "default_fonts"] }
+cfb = "0.13"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serde_yaml_ng = "0.10"
+rodio = { version = "0.21", default-features = false, features = ["playback"] }
+gilrs = "0.11"
+notify = "8"
+rfd = "0.15"
+raw-window-handle = "0.6"
+trash = "5"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.60", features = [
+    "Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_Threading", "Win32_System_Registry", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm",
+] }
+
+[target.'cfg(not(windows))'.dependencies]
+# Nur X11: Unter Wayland dürfte das Programm seine Fenster nicht selbst anordnen
+eframe = { version = "0.33", default-features = false, features = ["x11"] }
+x11rb = { version = "0.13", features = ["randr"] }
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Auch Testläufe sollen Videos flüssig umrechnen
+[profile.dev.package."*"]
+opt-level = 2
