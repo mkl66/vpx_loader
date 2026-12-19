@@ -1,4 +1,4 @@
-//! Menü, bedienbar mit Flippertasten, Tastatur, Gamepad und Maus.
+//! Menu, operated with keyboard, gamepad and mouse.
 
 use crate::app::App;
 use crate::config::{self, Filter, Fit, Sort, TableType, tr};
@@ -23,12 +23,12 @@ pub enum Page {
     Loading,
     Settings,
     Quit,
-    // Unterseiten
+    // Subpages
     AddTo,
     EditList(u32),
-    /// Automatische Listen und Zurück, um ihre Medien zuzuordnen
+    /// Automatic lists and back, to assign their media
     NavMedia,
-    /// Alle Medien einer Playlist
+    /// All media of a playlist
     ItemMedia(Item),
     PickMedia(Item, Medium),
     Info,
@@ -83,12 +83,12 @@ pub enum Cmd {
     ToggleIn(u32),
     Rename(u32),
     DeleteList(u32),
-    /// Leerer Text: automatisch nach dem Namen
+    /// Empty text: automatically by name
     SetMedia(Item, Medium, String),
     BrowseMedia(Item, Medium),
     PickMediaFolder,
     DefaultMediaFolder,
-    /// Tisch einer Playlist: links/rechts verschiebt, Enter entfernt
+    /// Table of a playlist: left/right moves it, Enter removes it
     Entry(u32, String),
     EditInfo(&'static str, &'static str),
     DeleteMedia(PathBuf),
@@ -106,7 +106,7 @@ pub struct Row {
     label: String,
     value: String,
     cmd: Cmd,
-    /// Muss zweimal bestätigt werden
+    /// Has to be confirmed twice
     danger: bool,
 }
 
@@ -134,22 +134,22 @@ pub struct Prompt {
     title: String,
     text: String,
     target: Target,
-    /// Erst wahr, wenn die Taste losgelassen ist, die die Eingabe geöffnet hat.
-    /// Sonst würde sie gleich bestätigen oder den Vorschlag überschreiben.
+    /// Only true once the key that opened the input has been released.
+    /// Otherwise it would confirm at once or overwrite the suggestion.
     armed: bool,
 }
 
 pub struct Menu {
     stack: Vec<(Page, usize)>,
-    /// Zeile, die auf die zweite Bestätigung wartet
+    /// Row waiting for the second confirmation
     armed: Option<usize>,
     pub prompt: Option<Prompt>,
-    /// Letzte Bewegung der Markierung
+    /// Last movement of the marker
     pub moved: Instant,
-    /// Erste sichtbare Zeile nach einem Klick. Ohne sie würde die Liste beim Markieren unter der Maus wegrollen,
-    /// und der zweite Klick eines Doppelklicks träfe eine andere Zeile.
+    /// First visible row after a click. Without it, the list would scroll away under the mouse when marking,
+    /// and the second click of a double click would hit another row.
     hold: Option<usize>,
-    /// Die Registerleiste ist markiert statt einer Zeile
+    /// The tab bar is marked instead of a row
     on_tabs: bool,
 }
 
@@ -160,7 +160,7 @@ impl Menu {
     pub fn table() -> Self {
         Self::at(Page::Table, 0)
     }
-    /// Öffnet die Playlist-Auswahl bei der angegebenen Liste.
+    /// Opens the playlist selection at the given list.
     pub fn playlists(app: &App, at: Active) -> Self {
         let i = app.playlists.all().iter().position(|a| *a == at).unwrap_or(0);
         Self::at(Page::Playlists, i)
@@ -170,14 +170,14 @@ impl Menu {
         m.stack.push((Page::EditList(id), 0));
         m
     }
-    /// Ist der Playlist-Baum zu bedienen?
+    /// Can the playlist tree be operated?
     pub fn in_tree(&self) -> bool {
         self.page() == Page::Playlists && self.prompt.is_none() && !self.on_tabs
     }
     pub fn media(i: Item) -> Self {
         Self::below(Page::ItemMedia(i))
     }
-    /// Eine Unterseite der Playlists
+    /// A subpage of the playlists
     fn below(p: Page) -> Self {
         let mut m = Self::at(Page::Playlists, 0);
         m.stack.push((p, 0));
@@ -228,7 +228,7 @@ fn file_name(p: &std::path::Path) -> String {
     p.file_name().unwrap_or_default().to_string_lossy().into()
 }
 
-/// Nächster Eintrag einer Auswahl, im Kreis
+/// Next entry of a choice, in a circle
 fn cycle<T: PartialEq + Clone>(all: &[T], now: &T, d: i32) -> Option<T> {
     let i = all.iter().position(|x| x == now).map_or(0, |i| (i as i32 + d).rem_euclid(all.len() as i32) as usize);
     all.get(i).cloned()
@@ -238,12 +238,12 @@ fn step(v: u32, d: i32, by: u32, min: u32, max: u32) -> u32 {
     (v as i32 + d * by as i32).clamp(min as i32, max as i32) as u32
 }
 
-/// Zeigt in der Dateiauswahl nur Programme. Unter Linux haben sie keine Endung.
+/// Shows only programs in the file dialog. On Linux they have no extension.
 fn programs(d: rfd::FileDialog, name: &str) -> rfd::FileDialog {
     if cfg!(windows) { d.add_filter(name, &["exe"]) } else { d }
 }
 
-/// Lässt vorn so viele Ordner weg, bis der Rest passt
+/// Drops as many folders at the front as needed until the rest fits
 fn shorten_path(s: String, fits: impl Fn(&str) -> bool) -> String {
     if fits(&s) {
         return s;
@@ -311,7 +311,7 @@ impl App {
                 v.push(row(tr("    Datei auswählen …", "    Browse …"), "", Cmd::BrowseMedia(i, m)));
                 let files = self.media_files.get(&m).map_or(&[][..], |v| v);
                 let list: Vec<String> = files.iter().map(|f| listmedia::stored(f, self.media_dir.as_deref())).collect();
-                // Eine Datei von anderswo steht nicht in der Liste
+                // A file from elsewhere is not in the list
                 if !now.is_empty() && now != listmedia::NONE && !list.iter().any(|f| f == now) {
                     v.push(row(format!("● {now}"), "", Cmd::SetMedia(i, m, now.into())));
                 }
@@ -419,7 +419,7 @@ impl App {
                 v.push(row(tr("Lautstärke", "Volume"), format!("{} %", c.table_audio_volume), Cmd::Set(Opt::AudioVolume)));
                 v.push(row(tr("Startton des Tisches", "Launch audio"), on_off(c.launch_audio), Cmd::Set(Opt::LaunchAudio)));
                 v.push(row(tr("Sprache", "Language"), if c.german { "Deutsch" } else { "English" }, Cmd::Set(Opt::Language)));
-                // Pfade: der Wert zeigt das Ziel, Enter öffnet die Auswahl
+                // Paths: the value shows the target, Enter opens the selection
                 let missing = || tr("nicht gefunden", "not found").to_string();
                 let path = |p: &Option<PathBuf>| p.as_ref().map_or_else(missing, |p| p.to_string_lossy().into_owned());
                 v.push(row(format!("VPinballX{EXE_SUFFIX}"), &c.vpx_exe, Cmd::PickVpx));
@@ -449,7 +449,7 @@ impl App {
         }
     }
 
-    /// Was ohne eigene Datei erscheint
+    /// What appears without a file of its own
     fn media_default(&self, i: Item, m: Medium) -> String {
         match m {
             Medium::Wheel => tr("eingebaut", "built-in"),
@@ -460,7 +460,7 @@ impl App {
         .into()
     }
 
-    /// Kurzer Name des geltenden Mediums
+    /// Short name of the medium in use
     fn media_name(&self, i: Item, m: Medium) -> String {
         let set = self.playlists.media(i, m);
         match self.find_media(i, m, set) {
@@ -470,12 +470,12 @@ impl App {
         }
     }
 
-    /// Anzahl eigener Medien
+    /// Number of own media
     fn media_count(&self, i: Item) -> usize {
         listmedia::ALL.iter().filter(|m| self.find_media(i, **m, self.playlists.media(i, **m)).is_some()).count()
     }
 
-    /// Das markierte Stück in der Auswahl von Musik und Tönen
+    /// The marked piece in the selection of music and sounds
     pub fn menu_audio(&self) -> Option<PathBuf> {
         let (Page::PickMedia(i, m), sel) = *self.menu.as_ref()?.stack.last()? else { return None };
         let rows = if m.is_audio() { self.rows(Page::PickMedia(i, m)) } else { return None };
@@ -485,7 +485,7 @@ impl App {
         }
     }
 
-    /// Auswahldialog im Ordner der bisherigen Datei
+    /// File dialog in the folder of the current file
     fn browse(&self, at: &std::path::Path) -> rfd::FileDialog {
         let d = rfd::FileDialog::new();
         match at.ancestors().find(|p| p.is_dir()) {
@@ -494,7 +494,7 @@ impl App {
         }
     }
 
-    /// Geht im Menü eine Seite zurück.
+    /// Goes back one page in the menu.
     fn page_back(&mut self) {
         if let Some(m) = &mut self.menu
             && m.stack.len() > 1
@@ -519,7 +519,7 @@ impl App {
         m.moved = Instant::now();
         m.hold = None;
         let sure = m.armed;
-        // Über der ersten Zeile liegt die Registerleiste, sie ist der Weg zu den Registern ohne Maus
+        // The tab bar lies above the first row; it is the way to the tabs without a mouse
         let root = m.stack.len() == 1;
         if m.on_tabs {
             match a {
@@ -545,7 +545,7 @@ impl App {
         *sel = (*sel).min(rows.len().saturating_sub(1));
         let n = rows.len().max(1);
         match a {
-            // Magna- und Flippertasten bleiben im Menü ohne Wirkung, damit Strg für den Playlist-Baum frei ist
+            // Magna and flipper keys have no effect in the menu, so that Ctrl is free for the playlist tree
             Act::Up if root && *sel == 0 => {
                 m.on_tabs = true;
                 m.armed = None;
@@ -572,7 +572,7 @@ impl App {
                     }
                     _ => {
                         self.switch_tab(d);
-                        // Auf der Leiste bleiben, sonst verstellt der nächste Druck gleich die erste Zeile
+                        // Stay on the bar, otherwise the next press would change the first row right away
                         if let Some(m) = &mut self.menu {
                             m.on_tabs = true;
                         }
@@ -582,7 +582,7 @@ impl App {
             Act::Play | Act::Menu => {
                 let i = *sel;
                 match rows.get(i).map(|r| &r.cmd) {
-                    // Löschen im Baum wurde schon angekündigt
+                    // Deleting in the tree has already been announced
                     Some(Cmd::Show(Active::User(id))) if page == Page::Playlists && a == Act::Play && sure == Some(i) => self.delete_in_tree(*id, i),
                     Some(Cmd::Show(l)) if page == Page::Playlists && a == Act::Menu => self.open_details(*l),
                     _ => self.activate(ctx, &rows, i),
@@ -602,7 +602,7 @@ impl App {
         }
     }
 
-    /// Medien, Tische und Reihenfolge einer Liste; bei den festen Listen nur die Medien
+    /// Media, tables and order of a list; for the fixed lists only the media
     fn open_details(&mut self, a: Active) {
         if let Some(m) = &mut self.menu {
             m.armed = None;
@@ -613,7 +613,7 @@ impl App {
         }
     }
 
-    /// Strg-Befehle auf der markierten Zeile `i` des Baums. Feste Listen lassen sich nicht ändern.
+    /// Ctrl commands on the marked row `i` of the tree. Fixed lists cannot be changed.
     fn edit_tree(&mut self, ctx: &egui::Context, t: Tree, list: Option<u32>, i: usize, sure: Option<usize>) {
         if let Some(m) = &mut self.menu {
             m.armed = None;
@@ -651,7 +651,7 @@ impl App {
         self.save_playlists();
         self.refresh_view();
         self.save_config();
-        // Die Markierung bleibt auf der Höhe, aber im Baum
+        // The marker stays at its height, but within the tree
         self.menu = Some(Menu::at(Page::Playlists, i.min(self.playlists.all().len() - 1)));
     }
 
@@ -682,7 +682,7 @@ impl App {
         self.run(ctx, r.cmd.clone(), 0);
     }
 
-    /// Führt eine Zeile aus. d = 0: bestätigt, sonst nach links (-1) oder rechts (+1) verstellt.
+    /// Runs a row. d = 0: confirmed, otherwise adjusted to the left (-1) or right (+1).
     fn run(&mut self, ctx: &egui::Context, cmd: Cmd, d: i32) {
         match cmd {
             Cmd::None => {}
@@ -772,7 +772,7 @@ impl App {
                 let before = place(&self.playlists);
                 if self.playlists.shift(i, &k, d, |x| known.contains(&x.to_lowercase())) {
                     let after = place(&self.playlists);
-                    // Die Markierung wandert mit dem Tisch
+                    // The marker moves along with the table
                     if let (Some(m), Some(a), Some(b)) = (&mut self.menu, before, after)
                         && let Some((_, sel)) = m.stack.last_mut()
                     {
@@ -888,7 +888,7 @@ impl App {
         self.rescan(ctx);
     }
 
-    /// Vorhandene Werte für den Filter, ohne Doppelte
+    /// Existing values for the filter, without duplicates
     fn filter_values(&self, kind: &Filter) -> Vec<Filter> {
         let mut v: Vec<String> = match kind {
             Filter::Type(_) => {
@@ -917,7 +917,7 @@ impl App {
                 let kinds = [Filter::None, Filter::Favorites, Filter::Type(TableType::SolidState), Filter::Tag("".into()), Filter::Manufacturer("".into()), Filter::Decade(0)];
                 let same = |a: &Filter| std::mem::discriminant(a) == std::mem::discriminant(&self.cfg.filter);
                 let mut i = kinds.iter().position(same).unwrap_or(0) as i32;
-                // Arten ohne vorhandene Werte (etwa Tags) überspringen
+                // Skip kinds without existing values (tags for example)
                 let next = loop {
                     i = (i + d).rem_euclid(kinds.len() as i32);
                     if i < 2 {
@@ -1044,7 +1044,7 @@ impl App {
 
         let size = vec2((720.0 * u).min(screen.width() * 0.96), (640.0 * u).min(screen.height() * 0.8));
         let panel = Rect::from_center_size(screen.center(), size);
-        // Verdunkelt den Hintergrund und fängt Klicks daneben ab
+        // Darkens the background and catches clicks beside the menu
         let outside = ui.interact(screen, ui.id().with("menu-bg"), Sense::click());
         let p = ui.painter().clone();
         p.rect_filled(screen, 0.0, Color32::from_black_alpha(120));
@@ -1111,7 +1111,7 @@ impl App {
             } else {
                 rows[i].value.clone()
             };
-            // Lange Pfade vorn kürzen, denn der Dateiname zählt; andere Werte enden mit …
+            // Shorten long paths at the front, because the file name matters; other values end with …
             let room = (r.right() - lr.right() - 32.0 * u).max(20.0);
             let value = if value.contains(['\\', '/']) { shorten_path(value, |s| p.layout_no_wrap(s.to_string(), font(16.0 * u), dim).size().x <= room) } else { value };
             let mut job = egui::text::LayoutJob::simple_singleline(value, font(16.0 * u), if on { Color32::WHITE } else { dim });
@@ -1126,7 +1126,7 @@ impl App {
                 right = true;
             }
         }
-        // Vorschau des markierten Mediums
+        // Preview of the marked medium
         let marked = match (page, rows.get(sel).map(|r| &r.cmd)) {
             (Page::PickMedia(i, m), Some(Cmd::SetMedia(_, _, s))) if !m.is_audio() => {
                 self.find_media(i, m, s).or_else(|| (m == Medium::Wheel).then(|| self.builtin_wheel(i)))
@@ -1177,7 +1177,7 @@ impl App {
                 m.on_tabs = false;
             }
             match (&rows[i].cmd, tree) {
-                // Im Baum markiert ein Klick nur, der Doppelklick ändert den Namen
+                // In the tree a click only marks, the double click changes the name
                 (Cmd::Show(a), true) if right => self.open_details(*a),
                 (Cmd::Show(Active::User(id)), true) if double => self.run(ctx, Cmd::Rename(*id), 0),
                 (Cmd::Show(_), true) if !double => {
@@ -1210,7 +1210,7 @@ impl App {
                 ui.add_space(8.0 * u);
                 let r = ui.add(egui::TextEdit::singleline(&mut pr.text).font(font(19.0 * u)).desired_width(f32::INFINITY));
                 if pr.armed && !was_armed {
-                    // Vorschlag markieren, damit Tippen ihn ersetzt
+                    // Select the suggestion, so that typing replaces it
                     let end = egui::text::CCursor::new(pr.text.chars().count());
                     let start = egui::text::CCursor::new(0);
                     let mut st = egui::TextEdit::load_state(ctx, r.id).unwrap_or_default();
@@ -1241,13 +1241,13 @@ impl App {
                 Target::Rename(i) => Target::Rename(*i),
                 Target::Info(a, b) => Target::Info(a, b),
             };
-            // Bei einem Fehler bleibt die Eingabe offen
+            // After an error the input stays open
             match self.answer(text, pr.target) {
                 Ok(()) => return,
                 Err(e) => {
                     self.toast(e);
                     pr.target = again;
-                    // Enter nimmt dem Feld den Fokus; nach dem Loslassen bekommt es ihn zurück
+                    // Enter takes the focus from the field; after the release it gets it back
                     pr.armed = false;
                 }
             }

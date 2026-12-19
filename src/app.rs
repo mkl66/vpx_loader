@@ -1,4 +1,4 @@
-//! Zustand und Ablauf des Frontends: Auswahl, Start, Loading-Video, Jukebox.
+//! State and flow of the frontend: selection, launch, loading video, jukebox.
 
 use crate::Args;
 use crate::audio::{Audio, Sound};
@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 pub const TITLE: &str = "VPX Loader";
 
-/// Zusatzfenster für Backglass, ScoreView und Topper
+/// Extra window for backglass, score view and topper
 pub struct Output {
     pub title: String,
     pub media: &'static str,
@@ -30,12 +30,12 @@ pub struct Output {
     pub placed: bool,
 }
 
-/// Ruhe im Rad, bevor die Musik des Tisches startet. ffmpeg braucht danach noch rund 0,1 s, zusammen eine halbe Sekunde.
+/// Rest of the wheel before the music of the table starts. ffmpeg then takes about 0.1 s more, half a second in all.
 const MUSIC_DELAY: Duration = Duration::from_millis(400);
 
 type Scan = (Vec<Table>, HashMap<String, PathBuf>, listmedia::Files);
 
-/// Die Auswahl, die einen Neuaufbau der Liste überdauern soll
+/// The selection that should survive a rebuild of the list
 enum Keep {
     Place(Item),
     Table(PathBuf),
@@ -50,31 +50,31 @@ pub struct App {
     fixed_window: Option<[i32; 4]>,
 
     pub tables: Vec<Table>,
-    /// Plätze im Rad: Zurück, Playlists und Tische (Index in `tables`)
+    /// Places in the wheel: back, playlists and tables (index into `tables`)
     pub view: Vec<Item>,
     pub sel: usize,
-    /// Rest der Radbewegung in Zellen, läuft gegen 0
+    /// Rest of the wheel movement in cells, runs towards 0
     pub anim: f32,
     pub playlists: Playlists,
     pub loading_index: HashMap<String, PathBuf>,
-    /// Gemerkte Stelle, die noch nicht in der config.json steht
+    /// Remembered position that is not in config.json yet
     unsaved: Option<Instant>,
-    /// Medien für Playlists
+    /// Media for playlists
     pub media_dir: Option<PathBuf>,
     pub media_files: listmedia::Files,
     wheel_cache: HashMap<String, Option<PathBuf>>,
-    /// Stellvertreter für die Anzeige, wenn im Rad eine Playlist steht
+    /// Stand-in for the display while a playlist is selected in the wheel
     preview: Option<(Item, Table)>,
 
     pub themes: Vec<(String, PathBuf)>,
     pub theme: Theme,
     theme_aspect: f32,
     pub families: HashSet<String>,
-    /// Neue Schriften gelten erst ab dem nächsten Durchlauf
+    /// New fonts only apply from the next pass on
     pub fonts_from: u64,
 
     pub media: Media,
-    /// Überblendungen je Bildfläche
+    /// Crossfades per picture area
     pub fades: HashMap<String, crate::view::Fade>,
     pub details: DetailCache,
     audio: Audio,
@@ -115,7 +115,7 @@ impl App {
         config::set_german(cfg.german);
         let playlists = Playlists::load(&args.config_dir, &cfg.last_playlist);
 
-        // Strg + Plus gehört dem Playlist-Baum und soll nicht die Anzeige vergrößern
+        // Ctrl + plus belongs to the playlist tree and must not zoom the display
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let (main_rect, outputs) = windows_from(&ini, args.window);
         let now = Instant::now();
@@ -188,17 +188,17 @@ impl App {
         self.prefs.join("VPinballX.ini")
     }
 
-    /// Die eigene INI-Datei, sofern sie existiert
+    /// The custom INI file, if it exists
     fn custom_ini(&self) -> Option<PathBuf> {
         Some(PathBuf::from(&self.cfg.vpx_ini)).filter(|p| p.is_file())
     }
 
-    /// Die geltende INI-Datei
+    /// The INI file in use
     pub fn ini_path(&self) -> PathBuf {
         self.custom_ini().unwrap_or_else(|| self.default_ini())
     }
 
-    /// Stellt auf eine andere INI-Datei um. Leerer Text: zurück zur Standarddatei.
+    /// Switches to another INI file. Empty text: back to the default file.
     pub fn set_ini(&mut self, path: &str) -> Result<(), String> {
         let path = path.trim().trim_matches('"').trim();
         let default = self.default_ini();
@@ -212,7 +212,7 @@ impl App {
             self.cfg.vpx_ini = p.to_string_lossy().into();
         }
         self.save_config();
-        // Fenster, Tasten und Tongerät gelten sofort
+        // Windows, keys and sound device apply at once
         self.ini = Ini::load(&self.ini_path());
         (self.main_rect, self.outputs) = windows_from(&self.ini, self.fixed_window);
         self.main_placed = false;
@@ -228,8 +228,8 @@ impl App {
         self.toast = Some((s.into(), Instant::now()));
     }
 
-    /// Merkt sich den gewählten Tisch und seine Liste. Steht das Rad auf einer Liste, bleibt der letzte Tisch gemerkt,
-    /// denn Esc führt vor dem Beenden erst nach oben.
+    /// Remembers the selected table and its list. While the wheel stands on a list, the last table stays remembered,
+    /// because Esc first leads upwards before it quits.
     fn remember(&mut self) {
         let Some(t) = self.selected() else { return };
         let (table, list) = (t.path.to_string_lossy().into_owned(), self.playlists.id(self.playlists.active));
@@ -255,7 +255,7 @@ impl App {
         }
     }
 
-    // ---- Schriften und Theme ----
+    // ---- Fonts and theme ----
 
     fn install_fonts(&mut self, ctx: &egui::Context) {
         let mut d = FontDefinitions::default();
@@ -306,7 +306,7 @@ impl App {
         self.fire(Trigger::Show);
     }
 
-    /// Wendet ein Ereignis auf alle Elemente des Themes an.
+    /// Applies an event to all elements of the theme.
     fn fire(&mut self, t: Trigger) {
         let mut sounds = vec![];
         for e in &mut self.theme.elements {
@@ -330,12 +330,12 @@ impl App {
         }
     }
 
-    /// Lautstärke des Backglass-Tons von VPX
+    /// Volume of the backglass sound of VPX
     fn volume(&self) -> f32 {
         self.ini.num("Player", "MusicVolume", 100.0) as f32 / 100.0
     }
 
-    // ---- Tabellen ----
+    // ---- Tables ----
 
     pub fn rescan(&mut self, ctx: &egui::Context) {
         let (tx, rx) = channel();
@@ -358,7 +358,7 @@ impl App {
         use notify::{RecursiveMode, Watcher};
         let (tx, rx) = channel();
         let handler = move |e: notify::Result<notify::Event>| {
-            // VPX schreibt beim Spielen laufend in cache-Ordner
+            // VPX keeps writing to cache folders while playing
             if let Ok(e) = e
                 && !e.kind.is_access()
                 && e.paths.iter().any(|p| !p.components().any(|c| c.as_os_str().eq_ignore_ascii_case("cache")))
@@ -396,8 +396,8 @@ impl App {
         }
     }
 
-    /// Was Theme und Zusatzfenster zeigen: der Tisch, bei einer Playlist ihr Name und ihre Medien.
-    /// Was sie nicht hat, kommt vom ersten Tisch
+    /// What the theme and the extra windows show: the table, or for a playlist its name and its media.
+    /// Whatever it lacks comes from the first table
     pub fn shown(&mut self) -> Option<Table> {
         let i = self.item()?;
         if let Item::Table(t) = i {
@@ -436,7 +436,7 @@ impl App {
         self.preview.as_ref().map(|p| p.1.clone())
     }
 
-    /// Eigenes Wheel einer Playlist oder des Zurück-Platzes
+    /// Own wheel of a playlist or of the back place
     pub fn own_wheel(&mut self, i: Item) -> Option<PathBuf> {
         let key = if let Item::List(a) = i { self.playlists.id(a) } else { "Back".into() };
         if let Some(p) = self.wheel_cache.get(&key) {
@@ -447,7 +447,7 @@ impl App {
         p
     }
 
-    /// Sucht ein Medium mit der angegebenen Zuordnung; leer: nach dem Namen
+    /// Looks for a medium with the given assignment; empty: by name
     pub fn find_media(&self, i: Item, m: Medium, assigned: &str) -> Option<PathBuf> {
         let files = self.media_files.get(&m).map_or(&[][..], |v| v);
         listmedia::resolve(assigned, &self.playlists.media_names(i), self.media_dir.as_deref(), files)
@@ -468,7 +468,7 @@ impl App {
 
     fn keep(&self) -> Keep {
         match self.item() {
-            // Vor dem ersten Suchlauf gibt es nur den Tisch der letzten Sitzung
+            // Before the first scan there is only the table of the last session
             Some(i) if !self.tables.is_empty() => match i {
                 Item::Table(t) => Keep::Table(self.tables[t].path.clone()),
                 i => Keep::Place(i),
@@ -477,7 +477,7 @@ impl App {
         }
     }
 
-    /// Berechnet die angezeigte Liste neu und behält den gewählten Tisch, wenn er noch vorkommt.
+    /// Rebuilds the shown list and keeps the selected table if it is still there.
     pub fn refresh_view(&mut self) {
         let keep = self.keep();
         self.refresh_to(&keep);
@@ -494,12 +494,12 @@ impl App {
         if pos.is_none() || pos != Some(self.sel) {
             self.sel_since = Instant::now();
         }
-        // Ohne Treffer lieber auf den ersten Inhalt als auf "Zurück"
+        // Without a match, rather go to the first content than to "Back"
         let first = (self.view.first() == Some(&Item::Back)) as usize;
         self.sel = pos.unwrap_or(self.sel.max(first).min(self.view.len().saturating_sub(1)));
     }
 
-    /// Liest einen Tisch neu ein, etwa nach dem Spielen oder einer Änderung der .info.
+    /// Reads a table again, for example after playing or after a change of the .info.
     pub fn reload_table(&mut self, path: &Path) {
         let keep = self.keep();
         if let Some(t) = self.tables.iter_mut().find(|t| t.path == path) {
@@ -509,12 +509,12 @@ impl App {
     }
 
     pub fn set_list(&mut self, a: Active) {
-        // Fehlt der bisherige Tisch in der neuen Liste, beginnt sie von vorn
+        // If the previous table is missing in the new list, the list starts from the beginning
         let keep = self.keep();
         self.show_list(a, &keep);
     }
 
-    /// Betritt eine Playlist aus dem Rad. "Alle Tische" beginnt beim zuletzt gewählten Tisch.
+    /// Enters a playlist from the wheel. "All tables" starts at the table selected last.
     fn open_list(&mut self, a: Active) {
         let last = if a == Active::All { PathBuf::from(&self.cfg.last_table) } else { PathBuf::new() };
         self.show_list(a, &Keep::Table(last));
@@ -525,13 +525,13 @@ impl App {
         }
     }
 
-    /// Eine Ebene nach oben; die verlassene Liste ist dann ausgewählt.
+    /// One level up; the list just left is then selected.
     pub fn go_up(&mut self) {
         let from = self.playlists.active;
         self.show_list(self.playlists.up(from), &Keep::Place(Item::List(from)));
     }
 
-    /// Enter im Rad: Tisch starten, Playlist betreten oder zurück
+    /// Enter in the wheel: start the table, enter the playlist or go back
     pub fn enter(&mut self) {
         match self.item() {
             Some(Item::Back) => self.go_up(),
@@ -573,14 +573,14 @@ impl App {
         self.fire(if d < 0 { Trigger::NavLeft } else { Trigger::NavRight });
     }
 
-    /// Springt zur nächsten Gruppe (Buchstabe, Jahr, Hersteller …); rückwärts an deren Anfang.
+    /// Jumps to the next group (letter, year, manufacturer …); backwards to its beginning.
     fn nav_group(&mut self, d: i32) {
         let n = self.view.len() as i32;
         if n < 2 {
             return;
         }
         let sort = self.playlists.jump_sort(&self.cfg);
-        // Zurück und Unterlisten bilden zusammen eine Gruppe
+        // Back and sublists form one group together
         let g = |i: i32| match self.view[i.rem_euclid(n) as usize] {
             Item::Table(t) => Some(library::group(&self.tables[t], sort, self.cfg.ignore_articles)),
             _ => None,
@@ -618,7 +618,7 @@ impl App {
         self.reload_table(&path);
     }
 
-    // ---- Start von VPX ----
+    // ---- Launching VPX ----
 
     fn own_windows(&self) -> Vec<win::Win> {
         self.outputs.iter().map(|o| o.title.as_str()).chain([TITLE]).filter_map(win::own_window).collect()
@@ -653,7 +653,7 @@ impl App {
         }
     }
 
-    /// Loading-Video: das des Tisches, dann das der Playlist oder einer darüber, dann Zusatzordner und Ersatzvideo
+    /// Loading video: the one of the table, then of the playlist or one above it, then extra folders and the fallback video
     fn loading_video(&self, t: &Table) -> Option<PathBuf> {
         if t.media("loading").is_none_or(|p| !p.is_file()) {
             let mut a = self.playlists.active;
@@ -670,7 +670,7 @@ impl App {
 
     pub fn play(&mut self) {
         let Some(t) = self.selected().cloned() else { return };
-        // Video vor VPX öffnen, damit es ohne Verzögerung erscheint
+        // Open the video before VPX so that it appears without delay
         let path = if self.cfg.loading_video { self.loading_video(&t) } else { None };
         let dim = self.main_rect[2].max(self.main_rect[3]) as u32;
         let video = path.as_deref().zip(self.media.ffmpeg.as_deref()).map(|(p, ff)| Video::open(ff, p, dim, 60, true));
@@ -688,7 +688,7 @@ impl App {
         }
     }
 
-    /// Öffnet VPX ohne Tisch (eigenes Frontend mit allen Einstellungen) oder einen Tisch im Editor.
+    /// Opens VPX without a table (its own frontend with all settings) or a table in the editor.
     pub fn open_vpx(&mut self, command: Option<&str>, table: Option<PathBuf>) {
         if self.start(command, table)
             && let Some(s) = &mut self.session
@@ -716,13 +716,13 @@ impl App {
             Err(_) => return self.session_ended(s, None),
         }
         if s.phase == Phase::Loading {
-            // VPX holt sich beim Laden oft schon die Tastatur, das Video liegt aber noch davor
+            // VPX often grabs the keyboard while loading, but the video still lies in front of it
             let vpx_front = win::is_foreground(s.child.id());
             let down = |k: &[i32]| (vpx_front || win::we_are_foreground()) && k.iter().any(|k| win::key_down(*k));
             let skip = [0x0D, 0x20, 0x31];
             let skipped = s.keys_released && s.log.ready && (down(&skip) || acts.iter().any(|a| matches!(a, Act::Play | Act::Menu)));
             s.keys_released |= !down(&skip) && !down(&[0x1B]);
-            // Ein fertig geladener Tisch verarbeitet Esc selbst
+            // A table that has finished loading handles Esc itself
             if acts.contains(&Act::Back) || (vpx_front && !s.log.ready && s.keys_released && down(&[0x1B])) {
                 s.aborted = true;
                 let _ = s.child.kill();
@@ -730,7 +730,7 @@ impl App {
             if !s.sound_decided {
                 let info = s.video.as_ref().map(Video::info);
                 match info {
-                    // Noch unbekannt, ob das Video Ton hat
+                    // Not known yet whether the video has sound
                     Some(None) => {}
                     Some(Some(i)) if i.has_audio && self.cfg.loading_sound => {
                         s.sound_decided = true;
@@ -756,7 +756,7 @@ impl App {
         self.session = Some(s);
     }
 
-    /// Das Loading-Video ist vorbei: VPX nach vorn, eigene Fenster dahinter.
+    /// The loading video is over: VPX to the front, our own windows behind it.
     fn hand_over(&mut self, pid: u32) {
         let vpx = win::windows_of(pid);
         for h in self.own_windows() {
@@ -800,7 +800,7 @@ impl App {
         self.changed = Some(Instant::now());
     }
 
-    // ---- Eingabe ----
+    // ---- Input ----
 
     fn handle(&mut self, ctx: &egui::Context, a: Act) {
         if self.menu.is_some() {
@@ -810,7 +810,7 @@ impl App {
         match a {
             Act::Prev => self.nav(-1),
             Act::Next => self.nav(1),
-            // Quer zur Laufrichtung des Rades wechseln die Pfeiltasten die Playlist
+            // Across the direction of the wheel, the arrow keys change the playlist
             Act::Left if vertical => self.step_list(-1),
             Act::Right if vertical => self.step_list(1),
             Act::Left => self.nav(-1),
@@ -827,7 +827,7 @@ impl App {
             Act::Favorite => self.toggle_favorite(),
             Act::Back if self.playlists.active != Active::Home => self.go_up(),
             Act::Back => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
-            // Nur im Menü
+            // Only in the menu
             Act::Tree(_) => {}
         }
     }
@@ -880,7 +880,7 @@ impl App {
 
     fn tick_table_audio(&mut self) {
         let quiet = self.menu.is_some() || self.session.is_some() || !self.cfg.table_audio;
-        // In der Medienauswahl ist die markierte Musik zu hören
+        // In the media selection, the marked music can be heard
         let want = match self.menu_audio() {
             Some(p) => Some(p),
             None if quiet => None,
@@ -921,12 +921,12 @@ impl App {
     }
 }
 
-/// Lage des Hauptfensters und der Zusatzfenster laut INI
+/// Position of the main window and the extra windows according to the INI
 fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>) {
     let (mw, mh) = win::monitor_size(0, 0);
     let main = fixed.or_else(|| ini.window("Player", "Playfield")).unwrap_or([0, 0, mw, mh]);
     let mut outputs = vec![];
-    // Nur im Cabinet-Modus zeigen eigene Fenster die Medien der anderen Bildschirme
+    // Only in cabinet mode do windows of their own show the media of the other screens
     if ini.num("Player", "BGSet", 0.0) == 1.0 && fixed.is_none() {
         for name in ["Backglass", "ScoreView", "Topper"] {
             if ini.num(name, &format!("{name}Output"), 0.0) == 1.0
@@ -939,7 +939,7 @@ fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>) {
     (main, outputs)
 }
 
-/// Fisher-Yates mit xorshift
+/// Fisher-Yates with xorshift
 fn shuffle<T>(v: &mut [T], seed: u64) {
     let mut s = seed | 1;
     for i in (1..v.len()).rev() {
@@ -964,7 +964,7 @@ impl eframe::App for App {
             self.media.forget();
             self.details.refresh();
             self.refresh_to(&keep);
-            // Steht der letzte Tisch nicht mehr in seiner Liste, geht es bei ihm in "Alle Tische" weiter
+            // If the last table is no longer in its list, continue at it in "All tables"
             if start
                 && let Keep::Table(p) = &keep
                 && self.selected().is_none_or(|t| t.path != *p)
@@ -975,7 +975,7 @@ impl eframe::App for App {
             }
         }
         self.remember();
-        // Auch ohne sauberes Beenden soll die Stelle stimmen
+        // The position should be right even without a clean exit
         if !self.jukebox && self.unsaved.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
             self.save_config();
         }
@@ -1016,9 +1016,9 @@ impl eframe::App for App {
         self.media.end_frame(ctx);
 
         let playing = self.session.as_ref().is_some_and(|s| s.phase == Phase::Playing);
-        // Während des Spiels soll das Frontend nichts kosten
-        // Sonst im Takt des Monitors zeichnen, dann steht jedes Videobild gleich lang. Ohne Takt (Bildschirm aus)
-        // bremst die Pause, denn mehrere Fenster stoßen sich gegenseitig zu ungebremstem Zeichnen an.
+        // The frontend should cost nothing during the game
+        // Otherwise draw in step with the monitor, so that every video frame stays equally long. Without that beat (screen off)
+        // the pause slows things down, because several windows trigger each other into drawing without limit.
         if playing || !win::wait_for_refresh() || self.last_frame.elapsed() < Duration::from_millis(2) {
             let pause = Duration::from_millis(if playing { 150 } else { 8 });
             std::thread::sleep(pause.saturating_sub(self.last_frame.elapsed()));

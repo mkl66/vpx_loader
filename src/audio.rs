@@ -1,4 +1,4 @@
-//! Tonausgabe. ffmpeg dekodiert jedes Format, rodio mischt und gibt aus.
+//! Sound output. ffmpeg decodes every format, rodio mixes and plays.
 
 use crate::media::{Proc, ffmpeg_command};
 use rodio::cpal::traits::{DeviceTrait, HostTrait};
@@ -13,7 +13,7 @@ pub struct Audio {
 
 pub struct Sound {
     sink: rodio::Sink,
-    /// Beendet ffmpeg, sobald der Ton nicht mehr gebraucht wird
+    /// Ends ffmpeg as soon as the sound is no longer needed
     _proc: Proc,
 }
 
@@ -24,7 +24,7 @@ impl Sound {
 }
 
 impl Audio {
-    /// Öffnet das Gerät, das VPX für den Backglass-Ton nutzt, sonst das Standardgerät.
+    /// Opens the device that VPX uses for the backglass sound, otherwise the default device.
     pub fn new(device: &str) -> Self {
         let named = rodio::cpal::default_host()
             .output_devices()
@@ -51,7 +51,7 @@ impl Audio {
         let proc = Proc::start(c, move |pipes| {
             let Some((mut out, _)) = pipes else { return };
             loop {
-                // Immer ganze Blöcke, damit linker und rechter Kanal nie verrutschen
+                // Always whole blocks, so that the left and right channel never shift
                 let mut buf = vec![0u8; 16384];
                 let mut n = 0;
                 while n < buf.len() {
@@ -77,7 +77,7 @@ struct Pipe {
     rx: Receiver<Vec<u8>>,
     buf: Vec<u8>,
     pos: usize,
-    /// Nach einem Stillewert links muss auch rechts Stille folgen
+    /// A silent value on the left must be followed by silence on the right
     left: bool,
 }
 

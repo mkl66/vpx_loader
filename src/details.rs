@@ -1,4 +1,4 @@
-//! Version und Datum aus der Tischdatei. Das Öffnen dauert bis zu 0,3 s, daher in einem eigenen Thread.
+//! Version and date from the table file. Opening it takes up to 0.3 s, hence a thread of its own.
 
 use crate::config::tr;
 use std::collections::{HashMap, HashSet};
@@ -35,7 +35,7 @@ impl DetailCache {
         Self { jobs, done, known: HashMap::new(), asked: HashSet::new() }
     }
 
-    /// Bekannte Angaben. Mit `load` werden fehlende im Hintergrund gelesen.
+    /// Known details. With `load`, missing ones are read in the background.
     pub fn get(&mut self, p: &Path, load: bool) -> Option<Details> {
         self.known.extend(self.done.try_iter());
         if load && !self.asked.contains(p) {
@@ -45,7 +45,7 @@ impl DetailCache {
         self.known.get(p).cloned()
     }
 
-    /// Liest alles bei Bedarf neu; bis dahin bleiben die alten Angaben sichtbar.
+    /// Reads everything again when needed; until then the old details stay visible.
     pub fn refresh(&mut self) {
         self.asked.clear();
     }
@@ -59,7 +59,7 @@ fn read(p: &Path) -> Details {
             let _ = s.take(4096).read_to_end(&mut b);
         }
         let u: Vec<u16> = b.chunks_exact(2).map(|x| u16::from_le_bytes([x[0], x[1]])).collect();
-        // Mehrzeilige Angaben auf eine Zeile bringen
+        // Put details with several lines on one line
         String::from_utf16_lossy(&u).trim_matches('\0').split_whitespace().collect::<Vec<_>>().join(" ")
     };
     Details { version: get("TableVersion"), released: get("ReleaseDate"), saved: get("TableSaveDate") }
@@ -73,8 +73,8 @@ fn month(s: &str) -> Option<u32> {
     })
 }
 
-/// Bringt die üblichen Schreibweisen ("31.Oct.2026", "4.12.2026", "Sun Nov 1 11:50:10 2026", "2026-10-31")
-/// in eine Form. Alles andere bleibt, wie der Autor es geschrieben hat.
+/// Brings the usual spellings ("31.Oct.2026", "4.12.2026", "Sun Nov 1 11:50:10 2026", "2026-10-31")
+/// into one form. Everything else stays as the author wrote it.
 pub fn format_date(s: &str) -> String {
     let parts: Vec<&str> = s.split([' ', '.', ',', '-', '/']).filter(|p| !p.is_empty()).collect();
     let ymd = match parts[..] {

@@ -1,4 +1,4 @@
-//! Windows-Funktionen: Fenster finden, anordnen und in den Vordergrund holen.
+//! Windows functions: find windows, arrange them and bring them to the front.
 
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, Win32WindowHandle, WindowHandle};
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 pub type Win = HWND;
-/// Fensterklasse der Windows-Dialoge
+/// Window class of the Windows dialogs
 pub const DIALOG: &str = "#32770";
 
 fn wide(s: &str) -> Vec<u16> {
@@ -33,7 +33,7 @@ fn pid_of(h: HWND) -> u32 {
     pid
 }
 
-/// Hat ein Fenster dieses Programms den Fokus?
+/// Does a window of this program have the focus?
 pub fn we_are_foreground() -> bool {
     is_foreground(std::process::id())
 }
@@ -42,7 +42,7 @@ pub fn is_foreground(pid: u32) -> bool {
     unsafe { pid_of(GetForegroundWindow()) == pid }
 }
 
-/// Sichtbare Hauptfenster eines Prozesses mit ihrer Fensterklasse.
+/// Visible main windows of a process with their window class.
 pub fn windows_of(pid: u32) -> Vec<(HWND, String)> {
     struct Ctx(u32, Vec<(HWND, String)>);
     unsafe extern "system" fn cb(h: HWND, l: LPARAM) -> i32 {
@@ -59,18 +59,18 @@ pub fn windows_of(pid: u32) -> Vec<(HWND, String)> {
     ctx.1
 }
 
-/// Wartet auf den nächsten Bildwechsel des Monitors. false: Windows gibt gerade keinen Takt vor
+/// Waits for the next refresh of the monitor. false: Windows gives no beat at the moment
 pub fn wait_for_refresh() -> bool {
     unsafe { DwmFlush() >= 0 }
 }
 
-/// Eigenes Fenster anhand des Titels.
+/// Own window by its title.
 pub fn own_window(title: &str) -> Option<HWND> {
     let h = unsafe { FindWindowW(std::ptr::null(), wide(title).as_ptr()) };
     (!h.is_null() && pid_of(h) == std::process::id()).then_some(h)
 }
 
-/// Setzt Lage und Größe in Pixeln. Liefert true, wenn das Fenster bereits richtig liegt.
+/// Sets position and size in pixels. Returns true if the window is already in place.
 pub fn place(h: HWND, [x, y, w, hh]: [i32; 4]) -> bool {
     unsafe {
         let mut r: RECT = std::mem::zeroed();
@@ -83,7 +83,7 @@ pub fn place(h: HWND, [x, y, w, hh]: [i32; 4]) -> bool {
     false
 }
 
-/// Ändert nur die Stapelfolge: hinter `after` oder an eine der HWND_*-Positionen.
+/// Only changes the stacking order: behind `after` or to one of the HWND_* positions.
 fn restack(h: HWND, after: HWND) {
     unsafe { SetWindowPos(h, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) };
 }
@@ -100,7 +100,7 @@ pub fn raise(h: HWND) {
     restack(h, HWND_TOP);
 }
 
-/// Holt ein Fenster nach vorn und gibt ihm die Tastatur.
+/// Brings a window to the front and gives it the keyboard.
 pub fn focus(h: HWND) {
     unsafe {
         let me = GetCurrentThreadId();
@@ -124,7 +124,7 @@ pub fn monitor_size(x: i32, y: i32) -> (i32, i32) {
     }
 }
 
-/// Die EXE, die in Windows für .vpx-Dateien eingetragen ist.
+/// The EXE registered in Windows for .vpx files.
 pub fn registered_vpx() -> Option<String> {
     let mut buf = [0u16; 1024];
     let mut len = (buf.len() * 2) as u32;
@@ -145,17 +145,17 @@ pub fn ui_font(bold: bool) -> PathBuf {
     dir.join(if bold { "segoeuib.ttf" } else { "segoeui.ttf" })
 }
 
-/// Hier liegt der Ordner mit den eigenen Einstellungen
+/// The folder with our own settings lies here
 pub fn config_base() -> PathBuf {
     PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default())
 }
 
-/// Hier legt VPX seinen Ordner "VPinballX" an
+/// VPX creates its folder "VPinballX" here
 pub fn vpx_prefs_base() -> PathBuf {
     config_base()
 }
 
-/// Startet ein Programm ohne Konsolenfenster
+/// Starts a program without a console window
 pub fn hide_console(c: &mut std::process::Command, low_priority: bool) {
     use std::os::windows::process::CommandExt;
     c.creation_flags(CREATE_NO_WINDOW | if low_priority { BELOW_NORMAL_PRIORITY_CLASS } else { 0 });
@@ -165,7 +165,7 @@ pub fn is_program(p: &Path) -> bool {
     p.is_file()
 }
 
-/// Anteil eines Fensters in Prozent, der in `area` liegt
+/// Share of a window in percent that lies within `area`
 pub fn overlap_percent(h: HWND, [x, y, w, hh]: [i32; 4]) -> i64 {
     let mut r: RECT = unsafe { std::mem::zeroed() };
     unsafe { GetWindowRect(h, &mut r) };
@@ -174,7 +174,7 @@ pub fn overlap_percent(h: HWND, [x, y, w, hh]: [i32; 4]) -> i64 {
     if own > 0 { a * 100 / own } else { 0 }
 }
 
-/// Läuft das Programm schon, kommt sein Fenster nach vorn.
+/// If the program is already running, its window comes to the front.
 pub fn bring_running_to_front(title: &str) -> bool {
     let h = unsafe { FindWindowW(std::ptr::null(), wide(title).as_ptr()) };
     if h.is_null() {
@@ -184,7 +184,7 @@ pub fn bring_running_to_front(title: &str) -> bool {
     true
 }
 
-/// Unser Fenster als Besitzer eines Auswahldialogs, damit er sicher davor liegt
+/// Our window as the owner of a file dialog, so that the dialog is sure to lie in front of it
 pub struct DialogOwner(std::num::NonZeroIsize);
 
 pub fn dialog_owner(title: &str) -> Option<DialogOwner> {
@@ -193,7 +193,7 @@ pub fn dialog_owner(title: &str) -> Option<DialogOwner> {
 
 impl HasWindowHandle for DialogOwner {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-        // Das Fenster besteht, solange das Programm läuft
+        // The window exists as long as the program runs
         Ok(unsafe { WindowHandle::borrow_raw(Win32WindowHandle::new(self.0).into()) })
     }
 }

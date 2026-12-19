@@ -2,141 +2,144 @@
 
 # VPX Loader
 
-*A small VPX launcher, similar to the embedded frontend but with playlists and loading videos. The menu is available in
-English and German (Menu › Options › Language); this manual is in German.*
+[Deutsch](README_de.md)
 
-Frontend für Visual Pinball X 10.9, aufgebaut wie das eingebaute Frontend, dazu **Playlists** und **Loading-Videos**.
+Frontend for Visual Pinball X 10.9, built like the embedded frontend, plus **playlists** and **loading videos**.
 
-## Start
+## Getting started
 
-Das Paket für Windows oder Linux von der [Release-Seite](https://github.com/mkl66/vpx_loader/releases) laden, in einen
-eigenen Ordner entpacken und `vpx_loader` starten. Beim ersten Start übernimmt das Programm Tabellenordner, Theme, Sortierung,
-Jukebox- und Toneinstellungen aus der `VPinballX.ini`. Fensterlagen und Tastenbelegung liest es bei jedem Start von
-dort. Der VPX Loader selbst ändert die Datei nie.
+Download the package for Windows or Linux from the [release page](https://github.com/mkl66/vpx_loader/releases), unpack it
+into a folder of its own and start `vpx_loader`. At the first start, the program takes over the tables folders, theme,
+sorting, jukebox and sound settings from `VPinballX.ini`. It reads the window positions and the key mapping from there at
+every start. VPX Loader itself never changes that file.
 
-Alle Pfade stehen unter *Menü › Optionen*, Enter öffnet jeweils die Dateiauswahl: `VPinballX.exe`, `VPinballX.ini`,
-`ffmpeg.exe`, *Media-Ordner für Playlists* und *Tabellenordner hinzufügen*. Bei einer anderen INI-Datei gelten Fenster,
-Tasten und Tongerät sofort, und VPX startet mit `-Ini <Datei>`. *Standard verwenden* stellt zurück.
-Themes kommen aus `assets\frontend` neben VPX.
+The menu is available in English and German (*Menu › Options › Language*). The first start uses the language of the system.
 
-Zu jedem Tisch stehen **Version** und **Erschienen** auf der Hauptseite. Beides kommt aus der Tischdatei (Tischinfo
-in VPX). Hat der Autor kein Erscheinungsdatum eingetragen, steht dort „unbekannt“ mit dem Speicherdatum.
-Darunter stehen die eigenen **Playlists**, in denen der Tisch vorkommt.
+All paths are in *Menu › Options*, and Enter opens the file dialog for each: `VPinballX.exe`, `VPinballX.ini`, `ffmpeg.exe`,
+*Media folder for playlists* and *Add tables folder*. If you choose another INI file, its windows, keys and sound device
+apply at once, and VPX starts with `-Ini <file>`. *Use default* switches back. Themes come from `assets\frontend` next to VPX.
 
-Videos laufen mit bis zu 60 Bildern/s, unter Windows im Takt des Monitors. Liegen mehrere Dateien einer Art vor, gehen Videos vor Bildern
-und `mp4` vor `f4v`/`flv`.
+The main page shows **Version** and **Released** for each table. Both come from the table file (table info in VPX). If the
+author has not entered a release date, it says "unknown" together with the date the table was saved. Below that are your own
+**playlists** that contain the table.
 
-Für Videos und Ton wird [**ffmpeg**](https://ffmpeg.org/download.html) gebraucht (im PATH, neben dem Programm oder unter *Optionen* ausgewählt), ab Version 4.4.
+Videos run at up to 60 fps, on Windows in step with the monitor. If there are several files of one kind, videos come before
+pictures and `mp4` before `f4v`/`flv`.
 
-Eigene Daten liegen in `%APPDATA%\vpx_loader`, unter Linux in `~/.config/vpx_loader`: `config.json` und `playlists.json`.
+Videos and sound need [**ffmpeg**](https://ffmpeg.org/download.html) 4.4 or newer (in the PATH, next to the program or
+selected in *Options*).
+
+Your own data is in `%APPDATA%\vpx_loader`, on Linux in `~/.config/vpx_loader`: `config.json` and `playlists.json`.
 
 ### Linux
 
-- Das Programm läuft über X11, unter Wayland über XWayland. Nur so kann es seine Fenster selbst anordnen und die linke von
-  der rechten Umschalttaste unterscheiden.
-- Gebraucht werden `ffmpeg` sowie ALSA und udev (`libasound2`, `libudev1`), die fast überall schon vorhanden sind.
-- Die Einstellungen von VPX sucht es in `~/.local/share/VPinballX/10.9`, `VPinballX_BGFX` im PATH. Beides lässt sich unter
-  *Menü › Optionen* ändern.
-- Diese Fassung ist neu und bisher nur automatisch auf einem virtuellen Bildschirm geprüft, noch nicht mit einem echten VPX.
+- The program runs on X11, and on XWayland under Wayland. Only there can it arrange its own windows and tell the left shift
+  key from the right one.
+- It needs `ffmpeg` as well as ALSA and udev (`libasound2`, `libudev1`), which are already present almost everywhere.
+- It looks for the VPX settings in `~/.local/share/VPinballX/10.9` and for `VPinballX_BGFX` in the PATH. Both can be changed
+  in *Menu › Options*.
+- This version is new. So far it has only been tested automatically on a virtual screen, not yet with a real VPX.
 
-## Tasten
+## Keys
 
-Eine eigene Tastaturbelegung in VPX kommt zu den festen Tasten hinzu.
+Your own key mapping in VPX is added to the fixed keys.
 
-| Taste | Wirkung |
+| Key | Effect |
 |---|---|
-| Umschalt links/rechts (Flipper), Pfeile | blättern; gedrückt halten wird schneller |
-| Strg links/rechts (Magna) | zum nächsten Buchstaben, Jahr, Hersteller … je nach Sortierung |
-| Enter | Tisch starten, Playlist öffnen oder zurück |
-| Leertaste, 1 (Start), F12 | Menü |
-| **P**, B (Extra Ball) | **Playlist auswählen** |
-| **Bild auf/ab**, Pfeile quer zum Rad | **zur vorigen/nächsten Playlist** |
-| F | Favorit an/aus |
-| Esc | eine Ebene zurück, auf der obersten Ebene beenden |
+| Left/right Shift (flippers), arrows | browse; gets faster while held |
+| Left/right Ctrl (magna) | to the next letter, year, manufacturer … depending on the sorting |
+| Enter | start the table, open the playlist or go back |
+| Space, 1 (start), F12 | menu |
+| **P**, B (extra ball) | **choose a playlist** |
+| **Page up/down**, arrows across the wheel | **to the previous/next playlist** |
+| F | favorite on/off |
+| Esc | one level back, quits on the top level |
 
-Maus, Touch und Gamepad gehen auch.
+Mouse, touch and gamepad work too.
 
-Das Menü wird nur mit der Maus oder den Pfeiltasten bedient, dazu Enter, Leertaste und Esc. Auf/ab wählt die Zeile,
-links/rechts ändert den Wert. Über der ersten Zeile liegt die Registerleiste, dort wechseln links/rechts das Register.
-Flipper- und Magna-Tasten wirken im Menü nicht.
+The menu is operated only with the mouse or the arrow keys, plus Enter, Space and Esc. Up/down selects the row, left/right
+changes the value. The tab bar lies above the first row; there, left/right changes the tab. The flipper and magna keys have
+no effect in the menu.
 
 ## Playlists
 
-- Die oberste Ebene hat drei Plätze: *Alle Tische*, *Playlists* und *Favoriten*. Unter *Playlists* stehen die eigenen
-  Listen, danach *Zuletzt gespielt* und *Meistgespielt*.
-- *Alle Tische* enthält immer jeden vorhandenen Tisch und lässt sich nicht ändern.
-- Beim Start geht es bei dem Tisch und in der Liste weiter, wo das Programm zuletzt war.
-- Eigene Listen bilden einen Baum: Jede Playlist kann Tische und Unterlisten enthalten.
-- Im Rad stehen zuerst *Zurück*, dann die Unterlisten, dann die Tische.
-- *Menü › Tisch › Zu Playlist hinzufügen* legt Listen an und nimmt den gewählten Tisch auf oder heraus.
-- *Menü › Playlists* zeigt den Baum und ändert ihn direkt:
+- The top level has three places: *All tables*, *Playlists* and *Favorites*. *Playlists* contains your own lists, followed by
+  *Recently played* and *Most played*.
+- *All tables* always contains every existing table and cannot be changed.
+- At the start, the program continues at the table and in the list where you left it.
+- Your own lists form a tree: every playlist can contain tables and sublists.
+- The wheel shows *Back* first, then the sublists, then the tables.
+- *Menu › Table › Add to playlist* creates lists and adds or removes the selected table.
+- *Menu › Playlists* shows the tree and changes it directly:
 
-  | Bedienung | Wirkung auf die markierte Playlist |
+  | Operation | Effect on the marked playlist |
   |---|---|
-  | Doppelklick | Name ändern |
-  | Strg + auf/ab | Platz in ihrer Ebene |
-  | Strg + links | eine Ebene nach oben, hinter die bisherige übergeordnete Liste |
-  | Strg + rechts | eine Ebene nach unten, in die Liste darüber |
-  | Strg + Plus | neue Unterliste; auf einer festen Liste eine neue Playlist direkt unter *Playlists* |
-  | Strg + Entf | löschen, zweimal drücken. Unterlisten rücken eine Ebene nach oben |
-  | Enter | Playlist öffnen |
-  | Leertaste, Rechtsklick | Medien zuordnen, Tische ordnen und entfernen |
-- Der Filter unter *Ansicht* gilt überall, auch bei *Alle Tische*.
-  Möglich sind Favoriten, Typ (Solid State, Elektromechanisch, Original), Tag, Hersteller und Jahrzehnt. Der Typ kommt aus
-  der `.info` (*Type*). Steht „Original“ als Hersteller in der `.info` oder im Dateinamen, zählt der Tisch als Original. Fehlt der Eintrag, gilt: ab 1977
-  Solid State, davor elektromechanisch.
-- Die Liste merkt sich den Pfad relativ zum Tabellenordner. Fehlende Tische bleiben eingetragen.
+  | Double click | change the name |
+  | Ctrl + up/down | position on its level |
+  | Ctrl + left | one level up, after its former parent list |
+  | Ctrl + right | one level down, into the list above it |
+  | Ctrl + plus | new sublist; on a fixed list, a new playlist directly under *Playlists* |
+  | Ctrl + Del | delete, press twice. Sublists move up one level |
+  | Enter | open the playlist |
+  | Space, right click | assign media, order and remove tables |
+- The filter in *View* applies everywhere, also to *All tables*. You can filter by favorites, type (Solid State,
+  Electromechanical, Original), tag, manufacturer and decade. The type comes from the `.info` (*Type*). If "Original" is the
+  manufacturer in the `.info` or in the file name, the table counts as Original. Without an entry, tables from 1977 on count
+  as Solid State and older ones as Electromechanical.
+- The list remembers the path relative to the tables folder. Missing tables stay in the list.
 
-### Medien für Playlists und Navigation
+### Media for playlists and navigation
 
-Sie liegen im Ordner `Frontend Media`, aufgebaut wie bei PinUP Popper. Gesucht wird er neben dem Programm, dann bei VPX
-(`D:\VPin\Frontend Media` bei VPX in `D:\VPin\bin`), sonst gilt der Ordner aus *Menü › Optionen*.
+They are in the folder `Frontend Media`, laid out as in PinUP Popper. The program looks for it next to itself, then near VPX
+(`D:\VPin\Frontend Media` for a VPX in `D:\VPin\bin`); otherwise the folder from *Menu › Options* applies.
 
-| Unterordner | Verwendung, wenn die Liste im Rad gewählt ist |
+| Subfolder | Used while the list is selected in the wheel |
 |---|---|
-| `Wheel`, dann `System` | Bild im Rad |
-| `PlayField`, `GameHelp` | Hintergrund und Anleitung im Theme |
-| `BackGlass`, `DMD`, `Topper` | Backglass-, ScoreView- und Topper-Fenster |
-| `Audio` | Musik |
-| `AudioLaunch` | Ton beim Öffnen der Liste |
-| `Loading` | Ladevideo für Tische, die aus dieser Liste starten und kein eigenes haben |
+| `Wheel`, then `System` | picture in the wheel |
+| `PlayField`, `GameHelp` | background and instructions in the theme |
+| `BackGlass`, `DMD`, `Topper` | backglass, score view and topper windows |
+| `Audio` | music |
+| `AudioLaunch` | sound when the list is opened |
+| `Loading` | loading video for tables started from this list that have none of their own |
 
-- Eine Datei mit dem Namen der Playlist gilt automatisch, mit oder ohne `pl_`, etwa `pl_Williams.png`. Ein `s` am Ende
-  ist notfalls egal. Gibt es die Liste mehrfach, hilft der ganze Pfad: `Solid State - Williams.png`.
+- A file with the name of the playlist is used automatically, with or without `pl_`, for example `pl_Williams.png`. An `s` at
+  the end does not matter if nothing else fits. If the list exists several times, the full path helps:
+  `Solid State - Williams.png`.
 - Navigation: `goback`, `All`, `playlist`, `pl_favs`, `pl_mostrecent`, `pl_mostplayed`.
-- Zuordnung ändern: Leertaste auf der Liste, dann *Medien*; für die festen Einträge auch *Menü › Playlists › Medien der
-  Navigation*. Je Art gibt es *Automatisch*, *Keins*, die Dateien des Unterordners mit Vorschau und die Dateiauswahl.
-- Ohne eigene Datei erscheinen die Medien des ersten Tisches und ein eingebautes Wheel mit dem Namen der Liste.
+- To change an assignment, press Space on the list and choose *Media*; for the fixed entries there is also *Menu › Playlists ›
+  Navigation media*. Each kind offers *Automatic by name*, *None*, the files of the subfolder with a preview, and the file
+  dialog.
+- Without a file of its own, a list shows the media of its first table and a built-in wheel with its name.
 
-## Loading-Videos
+## Loading videos
 
-Das Video läuft im Playfield-Fenster, bis VPX im Log `Startup done` meldet, und wiederholt sich bei Bedarf.
-Quer aufgenommene Videos werden im Hochkant-Fenster gedreht. Gesucht wird in dieser Reihenfolge:
+The video runs in the playfield window until VPX reports `Startup done` in its log, and repeats if necessary. Landscape videos
+are rotated in a portrait window. The program looks for the video in this order:
 
-1. `medias\(Loading) <Tischdatei>.mp4`, dann `medias\(Loading) <Ordner>.mp4`
-2. das Ladevideo der geöffneten Playlist, sonst das der Liste darüber
-3. weitere Ordner aus *Menü › Ladevideo*, auch mit Dateinamen ohne `(Loading)` wie bei PinUP Popper
-4. das Ersatzvideo aus *Menü › Ladevideo*
+1. `medias\(Loading) <table file>.mp4`, then `medias\(Loading) <folder>.mp4`
+2. the loading video of the open playlist, otherwise that of the list above it
+3. more folders from *Menu › Loading*, also with file names without `(Loading)` as in PinUP Popper
+4. the fallback video from *Menu › Loading*
 
-Ohne Video erscheint der Ladebildschirm von VPX. Esc bricht den Start ab. Mit *Mindestdauer* läuft das Video länger,
-als VPX lädt; der fertige Tisch ist dann schon zu hören, und Enter überspringt den Rest.
+Without a video, the loading screen of VPX appears. Esc cancels the launch. With *Minimum time*, the video runs longer than VPX
+needs for loading; the finished table can then already be heard, and Enter skips the rest.
 
-## Nicht enthalten
+## Not included
 
-VR, Medienaufnahme, Engine- und Plugin-Einstellungen gibt es nur in VPX selbst.
+VR, media capture, engine and plugin settings are only available in VPX itself.
 
-## Bauen
+## Building
 
 ```
 cargo build --release
 cargo test
 ```
 
-Unter Linux braucht das die Pakete `libasound2-dev`, `libudev-dev` und `pkg-config`. GitHub baut beide Fassungen bei jedem
-Push auf `main`; ein Tag wie `v1.0.0` veröffentlicht sie als Release.
+On Linux this needs the packages `libasound2-dev`, `libudev-dev` and `pkg-config`. GitHub builds both versions at every push to
+`main`; a tag such as `v1.0.0` publishes them as a release.
 
-`vpx_loader.exe --config-dir ORDNER --prefs ORDNER --window X,Y,B,H` hilft beim Testen mit getrennten Einstellungen.
+`vpx_loader --config-dir FOLDER --prefs FOLDER --window X,Y,W,H` helps with testing with separate settings.
 
-## Lizenz
+## License
 
 [GPL-3.0](LICENSE)

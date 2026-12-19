@@ -1,4 +1,4 @@
-//! Bilder und Videos als Texturen. Videos dekodiert ffmpeg und liefert fertige Einzelbilder per Pipe.
+//! Pictures and videos as textures. ffmpeg decodes the videos and delivers finished frames through a pipe.
 
 use crate::library::is_video;
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions, Vec2, vec2};
@@ -25,11 +25,11 @@ enum Slot {
     Closed,
 }
 
-/// Ein ffmpeg, das im Hintergrund startet und endet. Beides dauert bis zu 50 ms und würde sonst die Anzeige anhalten.
+/// An ffmpeg that starts and ends in the background. Both take up to 50 ms and would otherwise stall the display.
 pub struct Proc(Arc<Mutex<Slot>>);
 
 impl Proc {
-    /// `f` läuft in einem eigenen Thread mit der Ausgabe und, falls umgeleitet, den Meldungen des Programms.
+    /// `f` runs in a thread of its own with the output and, if redirected, the messages of the program.
     pub fn start(mut c: Command, f: impl FnOnce(Option<(ChildStdout, Option<ChildStderr>)>) + Send + 'static) -> Self {
         let slot = Arc::new(Mutex::new(Slot::Starting));
         let s2 = slot.clone();
@@ -57,7 +57,7 @@ impl Proc {
         }
     }
 
-    /// Beendet das Programm und wartet, bis es seine Datei freigegeben hat.
+    /// Ends the program and waits until it has released its file.
     fn stop(&self) {
         if let Some(mut c) = self.close() {
             let _ = c.kill();
@@ -79,7 +79,7 @@ impl Drop for Proc {
 
 pub struct Frame {
     img: ColorImage,
-    /// stark verkleinert und weichgezeichnet, für unscharfe Hintergründe
+    /// heavily reduced and smoothed, for blurred backgrounds
     tiny: ColorImage,
 }
 
@@ -119,7 +119,7 @@ fn blur(src: &ColorImage) -> ColorImage {
     let [w, h] = src.size;
     let tw = 80.min(w).max(1);
     let th = (tw * h / w.max(1)).clamp(1, 160);
-    // Mittelwert aus 4x4 Stichproben je Zielpunkt
+    // Average of 4x4 samples per target pixel
     let mut px: Vec<[f32; 3]> = Vec::with_capacity(tw * th);
     for y in 0..th {
         for x in 0..tw {
@@ -156,7 +156,7 @@ fn blur(src: &ColorImage) -> ColorImage {
     ColorImage::new([tw, th], px.iter().map(|p| Color32::from_rgb(p[0] as u8, p[1] as u8, p[2] as u8)).collect())
 }
 
-/// Liest ein PAM-Bild (P7, RGBA). None am Ende des Datenstroms.
+/// Reads a PAM picture (P7, RGBA). None at the end of the stream.
 fn read_pam(r: &mut impl BufRead, alpha: bool) -> Option<Frame> {
     let (mut w, mut h) = (0usize, 0usize);
     let mut line = String::new();
@@ -187,7 +187,7 @@ pub struct VideoInfo {
     pub has_audio: bool,
 }
 
-/// Liest Bildrate und Tonspur aus der Meldung von ffmpeg. true: die Eingabe ist vollständig beschrieben.
+/// Reads frame rate and sound track from the messages of ffmpeg. true: the input is fully described.
 fn parse_info(line: &str, info: &mut VideoInfo) -> bool {
     let l = line.trim();
     if l.starts_with("Stream #") && l.contains("Video:") && info.fps == 0.0 {
@@ -198,13 +198,13 @@ fn parse_info(line: &str, info: &mut VideoInfo) -> bool {
     l.starts_with("Stream mapping") || l.starts_with("Output #")
 }
 
-/// Verkleinert die längere Seite auf höchstens `max_dim`
+/// Reduces the longer side to at most `max_dim`
 fn scale(max_dim: u32) -> String {
     format!("scale=w='if(gte(iw,ih),min(iw,{max_dim}),-2)':h='if(gte(iw,ih),-2,min(ih,{max_dim}))'")
 }
 
-/// Wie viele Bilder nach dem ersten jetzt fällig sind. Die Zugabe legt den Wechsel zwischen zwei Takte des Monitors,
-/// sonst würde die kleinste Schwankung ein Bild mal einen Takt früher, mal später zeigen.
+/// How many frames after the first are due now. The extra time puts the change between two beats of the monitor,
+/// otherwise the smallest jitter would show a frame one beat early at times and late at others.
 fn frames_due(elapsed: Duration, fps: f32) -> u64 {
     ((elapsed.as_secs_f64() + 0.004) * fps as f64) as u64
 }
@@ -229,12 +229,12 @@ impl Video {
             c.args(["-stream_loop", "-1"]);
         }
         if webm {
-            // Nur dieser Decoder liefert den Alphakanal der Theme-Videos
+            // Only this decoder delivers the alpha channel of the theme videos
             c.args(["-c:v", "libvpx-vp9"]);
         }
         c.arg("-i").arg(path);
         c.args(["-an", "-sn", "-map", "0:v:0", "-vf"]);
-        // Die Begrenzung als Option statt im Filter "fps", den ffmpeg 4.4 nicht mit einem Ausdruck versteht
+        // The limit as an option instead of in the filter "fps", for which ffmpeg 4.4 does not accept an expression
         c.arg(scale(max_dim)).arg("-fpsmax").arg(max_fps.to_string());
         c.args(["-pix_fmt", "rgba", "-c:v", "pam", "-f", "image2pipe", "pipe:1"]);
         let info = Arc::new(OnceLock::new());
@@ -274,7 +274,7 @@ impl Video {
         self.info.get().copied()
     }
 
-    /// Aktuelles Bild. Verspätete Bilder werden übersprungen, Pausen verschieben die Uhr.
+    /// The current frame. Late frames are skipped, pauses shift the clock.
     pub fn poll(&mut self, ctx: &egui::Context) -> Option<&Tex> {
         self.last_used = Instant::now();
         if self.tex.is_none() {
@@ -308,7 +308,7 @@ impl Video {
 
 type Key = (PathBuf, u32);
 
-/// Wartende Standbilder. Das zuletzt verlangte kommt zuerst dran, vorausschauend geladene zuletzt.
+/// Waiting stills. The one requested last comes first, those loaded ahead come last.
 #[derive(Default)]
 struct Jobs {
     list: Mutex<Vec<(Key, Option<PathBuf>)>>,
@@ -318,11 +318,11 @@ struct Jobs {
 struct Still {
     tex: Option<Tex>,
     used: Instant,
-    /// Nur vorausschauend bestellt
+    /// Only ordered ahead
     ahead: bool,
 }
 
-/// Zwischenspeicher aller Bilder und laufenden Videos.
+/// Cache of all pictures and running videos.
 pub struct Media {
     pub ffmpeg: Option<PathBuf>,
     jobs: Arc<Jobs>,
@@ -332,7 +332,7 @@ pub struct Media {
     animated: HashMap<PathBuf, bool>,
 }
 
-/// So viel Grafikspeicher dürfen Standbilder belegen, die gerade niemand braucht
+/// This much graphics memory may be used by stills that nobody needs at the moment
 const MAX_BYTES: usize = 400 << 20;
 const MAX_JOBS: usize = 60;
 
@@ -375,17 +375,17 @@ impl Media {
         })
     }
 
-    /// Standbild (bei Videos das erste Bild)
+    /// Still picture (the first frame of videos)
     pub fn still(&mut self, p: &Path, max_dim: u32) -> Option<Tex> {
         self.want(p, max_dim, true)
     }
 
-    /// Lädt ein Standbild voraus, sobald sonst nichts ansteht.
+    /// Loads a still ahead as soon as nothing else is waiting.
     pub fn preload(&mut self, p: &Path, max_dim: u32) {
         self.want(p, max_dim, false);
     }
 
-    /// Das Standbild, wenn es schon geladen ist
+    /// The still if it is already loaded
     pub fn cached(&mut self, p: &Path, max_dim: u32) -> Option<Tex> {
         let s = self.stills.get_mut(&(p.to_path_buf(), max_dim))?;
         s.used = Instant::now();
@@ -397,7 +397,7 @@ impl Media {
         if let Some(s) = self.stills.get_mut(&key) {
             s.used = Instant::now();
             if s.tex.is_none() && now && s.ahead {
-                // Vorausgeladen und jetzt gebraucht: nach vorn damit
+                // Loaded ahead and needed now: move it to the front
                 s.ahead = false;
                 let mut list = self.jobs.list.lock().unwrap();
                 if let Some(i) = list.iter().position(|j| j.0 == key) {
@@ -411,7 +411,7 @@ impl Media {
         let mut list = self.jobs.list.lock().unwrap();
         let job = (key, self.ffmpeg.clone());
         if now { list.push(job) } else { list.insert(0, job) }
-        // Beim schnellen Blättern veralten die ältesten Wünsche
+        // While browsing quickly, the oldest requests go stale
         while list.len() > MAX_JOBS {
             self.stills.remove(&list.remove(0).0);
         }
@@ -419,7 +419,7 @@ impl Media {
         None
     }
 
-    /// Bewegtes Bild, solange keins da ist das Standbild.
+    /// Moving picture, or the still as long as there is none.
     pub fn moving(&mut self, ctx: &egui::Context, p: &Path, max_dim: u32) -> Option<Tex> {
         if !self.is_animated(p) {
             return self.still(p, max_dim);
@@ -449,7 +449,7 @@ impl Media {
         self.videos.clear();
     }
 
-    /// Vergisst fehlgeschlagene Bilder, etwa nach geänderten Dateien.
+    /// Forgets failed pictures, for example after files have changed.
     pub fn forget(&mut self) {
         self.stills.retain(|_, s| s.tex.is_some());
         self.animated.clear();
@@ -481,7 +481,7 @@ impl Media {
 fn load_still(p: &Path, max_dim: u32, ffmpeg: Option<&Path>) -> Option<Frame> {
     if is_video(p) {
         let mut c = ffmpeg_command(ffmpeg?);
-        // Mit wenig Vorrang, damit laufende Videos nicht stocken
+        // With low priority, so that running videos do not stutter
         crate::win::hide_console(&mut c, true);
         c.args(["-loglevel", "quiet", "-threads", "4", "-i"]).arg(p);
         c.args(["-frames:v", "1", "-vf", &scale(max_dim)]);
@@ -502,7 +502,7 @@ fn load_still(p: &Path, max_dim: u32, ffmpeg: Option<&Path>) -> Option<Frame> {
     Some(make_frame(img.width() as usize, img.height() as usize, &img, true))
 }
 
-/// Zeichnet eine Textur um ihren Mittelpunkt gedreht (Grad im Uhrzeigersinn).
+/// Draws a texture rotated around its centre (degrees clockwise).
 pub fn draw_rotated(p: &egui::Painter, tex: egui::TextureId, center: egui::Pos2, size: Vec2, deg: f32, tint: Color32) {
     let (s, c) = deg.to_radians().sin_cos();
     let mut mesh = egui::Mesh::with_texture(tex);
@@ -518,7 +518,7 @@ pub fn draw_rotated(p: &egui::Painter, tex: egui::TextureId, center: egui::Pos2,
     p.add(mesh);
 }
 
-/// Größe eines Bildes im Ziel: ganz sichtbar (contain) oder füllend (cover).
+/// Size of a picture in the target: fully visible (contain) or filling (cover).
 pub fn fit_size(img: Vec2, target: Vec2, cover: bool) -> Vec2 {
     let (a, b) = (target.x / img.x.max(1.0), target.y / img.y.max(1.0));
     img * if cover { a.max(b) } else { a.min(b) }
@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn steady_cadence() {
-        // 60 Bilder/s auf 120 Hz: jedes Bild steht genau zwei Takte, auch wenn der Takt um 1 ms schwankt
+        // 60 fps on 120 Hz: every frame stays exactly two beats, even if the beat varies by 1 ms
         let at = |tick: u32, jitter: f64| frames_due(Duration::from_secs_f64(tick as f64 / 120.0 + jitter), 60.0);
         for t in 0..600 {
             for j in [0.0, 0.001, if t > 0 { -0.001 } else { 0.0 }] {

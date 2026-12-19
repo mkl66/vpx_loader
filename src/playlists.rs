@@ -1,4 +1,4 @@
-//! Playlists als Baum: automatische Listen und beliebig viele eigene mit Unterlisten.
+//! Playlists as a tree: automatic lists and any number of own ones with sublists.
 
 use crate::config::{Config, Sort, tr, write_atomic};
 use crate::library::{Table, compare, matches};
@@ -11,31 +11,31 @@ type Assigned = BTreeMap<String, String>;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Playlist {
-    /// Feste Nummer; 0 (ältere Dateien) wird beim Laden ersetzt
+    /// Fixed number; 0 (older files) is replaced when loading
     #[serde(default)]
     pub id: u32,
     pub name: String,
-    /// Nummer der übergeordneten Liste
+    /// Number of the parent list
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<u32>,
-    /// Zugeordnete Medien (Art → Datei relativ zum Media-Ordner oder voller Pfad). Ohne Eintrag gilt der Name.
+    /// Assigned media (kind → file relative to the media folder or full path). Without an entry the name counts.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub media: Assigned,
-    /// Nur zum Lesen älterer Dateien
+    /// Only for reading older files
     #[serde(default, skip_serializing)]
     wheel: String,
-    /// Schlüssel der Tische (Pfad relativ zum Tabellenordner) in eigener Reihenfolge
+    /// Keys of the tables (path relative to the tables folder) in their own order
     pub tables: Vec<String>,
-    /// true: nach der allgemeinen Sortierung statt in eigener Reihenfolge
+    /// true: by the general sorting instead of the own order
     #[serde(default)]
     pub sorted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Active {
-    /// Oberste Ebene: Alle Tische, Playlists, Favoriten
+    /// Top level: all tables, playlists, favorites
     Home,
-    /// Die Ebene "Playlists" mit den eigenen Listen
+    /// The level "Playlists" with the own lists
     Root,
     All,
     Favorites,
@@ -44,7 +44,7 @@ pub enum Active {
     User(u32),
 }
 
-/// Ein Platz im Rad
+/// A place in the wheel
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Item {
     Back,
@@ -52,15 +52,15 @@ pub enum Item {
     Table(usize),
 }
 
-/// Die festen Plätze im Baum
+/// The fixed places in the tree
 pub const FIXED: [Active; 5] = [Active::All, Active::Root, Active::Favorites, Active::Recent, Active::MostPlayed];
 const TOP: [Active; 3] = [Active::All, Active::Root, Active::Favorites];
-/// Stehen unter "Playlists" hinter den eigenen Listen
+/// Stand under "Playlists" after the own lists
 const PLAYED: [Active; 2] = [Active::Recent, Active::MostPlayed];
 
 pub struct Playlists {
     pub lists: Vec<Playlist>,
-    /// Medien der automatischen Listen und des Zurück-Platzes
+    /// Media of the automatic lists and of the back place
     navigation: BTreeMap<String, Assigned>,
     pub active: Active,
     file: PathBuf,
@@ -71,7 +71,7 @@ struct Stored {
     playlists: Vec<Playlist>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     navigation: BTreeMap<String, Assigned>,
-    /// Nur zum Lesen älterer Dateien
+    /// Only for reading older files
     #[serde(default, skip_serializing)]
     wheels: Assigned,
 }
@@ -105,7 +105,7 @@ impl Playlists {
         p
     }
 
-    /// Vergibt fehlende Nummern und löst ungültige oder kreisförmige Zuordnungen.
+    /// Assigns missing numbers and resolves invalid or circular parents.
     fn repair(&mut self) {
         let mut used = HashSet::new();
         for l in &mut self.lists {
@@ -135,7 +135,7 @@ impl Playlists {
         write_atomic(&self.file, &serde_json::to_string_pretty(&s)?)
     }
 
-    // ---- Baum ----
+    // ---- Tree ----
 
     pub fn get(&self, id: u32) -> Option<&Playlist> {
         self.lists.iter().find(|l| l.id == id)
@@ -149,7 +149,7 @@ impl Playlists {
         self.lists.iter().filter(|l| l.parent == parent).map(|l| l.id).collect()
     }
 
-    /// Alle eigenen Listen mit ihrer Tiefe, Unterlisten direkt unter ihrer Liste
+    /// All own lists with their depth, sublists directly below their list
     pub fn tree(&self) -> Vec<(u32, usize)> {
         fn walk(p: &Playlists, parent: Option<u32>, depth: usize, out: &mut Vec<(u32, usize)>) {
             for id in p.children(parent) {
@@ -162,10 +162,10 @@ impl Playlists {
         out
     }
 
-    /// Ist `id` gleich `of` oder liegt irgendwo darunter?
+    /// Is `id` equal to `of` or somewhere below it?
     pub fn inside(&self, id: u32, of: u32) -> bool {
         let mut at = Some(id);
-        // Die Zahl der Schritte ist begrenzt, falls eine Datei im Kreis verweist
+        // The number of steps is limited in case a file refers in a circle
         for _ in 0..=self.lists.len() {
             match at {
                 Some(i) if i == of => return true,
@@ -176,7 +176,7 @@ impl Playlists {
         false
     }
 
-    /// Die Ebene darüber
+    /// The level above
     pub fn up(&self, a: Active) -> Active {
         match a {
             Active::User(id) => self.get(id).and_then(|l| l.parent).map_or(Active::Root, Active::User),
@@ -185,13 +185,13 @@ impl Playlists {
         }
     }
 
-    /// Alle Listen in der Reihenfolge des Baums, ohne die oberste Ebene selbst
+    /// All lists in the order of the tree, without the top level itself
     pub fn all(&self) -> Vec<Active> {
         let own = self.tree().into_iter().map(|(id, _)| Active::User(id));
         [Active::All, Active::Root].into_iter().chain(own).chain(PLAYED).chain([Active::Favorites]).collect()
     }
 
-    /// Sprachunabhängige Kennung für die config.json
+    /// Identifier for config.json, independent of the language
     pub fn id(&self, a: Active) -> String {
         match a {
             Active::User(id) => format!("list:{id}"),
@@ -225,7 +225,7 @@ impl Playlists {
         self.active = all[(i + dir).rem_euclid(all.len() as i32) as usize];
     }
 
-    /// Legt eine Playlist an. Leere und in derselben Ebene doppelte Namen werden abgelehnt.
+    /// Creates a playlist. Empty names and duplicates on the same level are refused.
     pub fn create(&mut self, name: &str, parent: Option<u32>) -> Result<u32, String> {
         let name = self.check(name, parent, None)?;
         let id = self.next_id();
@@ -252,7 +252,7 @@ impl Playlists {
         Ok(name.to_string())
     }
 
-    /// Hängt eine Liste samt Unterlisten um.
+    /// Moves a list with its sublists to another parent.
     pub fn move_to(&mut self, id: u32, parent: Option<u32>) -> Result<(), String> {
         if parent.is_some_and(|p| self.inside(p, id)) {
             return Err(tr("Eine Liste kann nicht in sich selbst liegen", "A list cannot be inside itself").into());
@@ -264,7 +264,7 @@ impl Playlists {
         Ok(())
     }
 
-    /// Tauscht die Liste mit ihrer Nachbarin in derselben Ebene.
+    /// Swaps the list with its neighbour on the same level.
     pub fn move_sibling(&mut self, id: u32, dir: i32) -> bool {
         let s = self.children(self.get(id).and_then(|l| l.parent));
         let at = |id: u32| self.lists.iter().position(|l| l.id == id);
@@ -275,7 +275,7 @@ impl Playlists {
         true
     }
 
-    /// Eine Ebene nach oben, direkt hinter die bisherige übergeordnete Liste. false: ist schon ganz oben
+    /// One level up, right after its former parent list. false: already at the top
     pub fn move_out(&mut self, id: u32) -> Result<bool, String> {
         let Some(old) = self.get(id).and_then(|l| l.parent) else { return Ok(false) };
         self.move_to(id, self.get(old).and_then(|l| l.parent))?;
@@ -287,7 +287,7 @@ impl Playlists {
         Ok(true)
     }
 
-    /// Eine Ebene nach unten, als letzte Unterliste der Liste davor. false: davor ist keine
+    /// One level down, as the last sublist of the list before it. false: there is none before it
     pub fn move_in(&mut self, id: u32) -> Result<bool, String> {
         let around = self.children(self.get(id).and_then(|l| l.parent));
         let before = around.iter().position(|x| *x == id).and_then(|i| around.get(i.checked_sub(1)?));
@@ -300,7 +300,7 @@ impl Playlists {
         Ok(true)
     }
 
-    /// Löscht die Liste. Ihre Unterlisten rücken eine Ebene nach oben.
+    /// Deletes the list. Its sublists move up one level.
     pub fn delete(&mut self, id: u32) {
         if self.active == Active::User(id) {
             self.active = self.up(self.active);
@@ -309,7 +309,7 @@ impl Playlists {
         self.lists.retain(|l| l.id != id);
         for c in self.children(Some(id)) {
             let name = self.name(Active::User(c));
-            // Gleichnamige Listen der oberen Ebene bleiben unterscheidbar
+            // Lists with the same name on the upper level stay distinguishable
             let free = (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} ({n})") }).find(|n| self.check(n, parent, Some(c)).is_ok());
             if let Some(l) = self.get_mut(c) {
                 l.parent = parent;
@@ -322,7 +322,7 @@ impl Playlists {
         (1..).map(|n| format!("Playlist {n}")).find(|n| !self.lists.iter().any(|l| same(&l.name, n))).unwrap_or_default()
     }
 
-    // ---- Medien ----
+    // ---- Media ----
 
     fn media_key(&self, i: Item) -> String {
         match i {
@@ -331,7 +331,7 @@ impl Playlists {
         }
     }
 
-    /// Die ausdrücklich zugeordnete Datei, leer bei automatischer Wahl
+    /// The explicitly assigned file, empty for the automatic choice
     pub fn media(&self, i: Item, m: Medium) -> &str {
         let map = match i {
             Item::List(Active::User(id)) => self.get(id).map(|l| &l.media),
@@ -357,7 +357,7 @@ impl Playlists {
         self.navigation.retain(|_, v| !v.is_empty());
     }
 
-    /// Dateinamen, die ohne Zuordnung passen, der genaueste zuerst
+    /// File names that match without an assignment, the most exact first
     pub fn media_names(&self, i: Item) -> Vec<String> {
         let fixed: &[&str] = match i {
             Item::List(Active::User(_)) => &[],
@@ -374,13 +374,13 @@ impl Playlists {
         }
     }
 
-    // ---- Tische ----
+    // ---- Tables ----
 
     pub fn contains(&self, id: u32, key: &str) -> bool {
         self.get(id).is_some_and(|l| l.tables.iter().any(|k| same(k, key)))
     }
 
-    /// Namen der eigenen Listen, in denen der Tisch steht, in der Reihenfolge des Baums. Gleiche Namen nur einmal.
+    /// Names of the own lists that contain the table, in the order of the tree. Equal names only once.
     pub fn containing(&self, key: &str) -> Vec<String> {
         let mut v = vec![];
         for (id, _) in self.tree().into_iter().filter(|(id, _)| self.contains(*id, key)) {
@@ -392,7 +392,7 @@ impl Playlists {
         v
     }
 
-    /// Nimmt den Tisch auf oder entfernt ihn. Liefert true, wenn er jetzt enthalten ist.
+    /// Adds the table or removes it. Returns true if it is now included.
     pub fn toggle(&mut self, id: u32, key: &str) -> bool {
         let had = self.contains(id, key);
         let Some(l) = self.get_mut(id) else { return false };
@@ -404,8 +404,8 @@ impl Playlists {
         !had
     }
 
-    /// Verschiebt einen Tisch um einen sichtbaren Platz. `present` sagt, welche Schlüssel es gibt,
-    /// damit fehlende Tische beim Verschieben übersprungen werden.
+    /// Moves a table by one visible place. `present` tells which keys exist,
+    /// so that missing tables are skipped when moving.
     pub fn shift(&mut self, id: u32, key: &str, dir: i32, present: impl Fn(&str) -> bool) -> bool {
         let Some(l) = self.get_mut(id).map(|l| &mut l.tables) else { return false };
         let Some(p) = l.iter().position(|k| same(k, key)) else { return false };
@@ -421,7 +421,7 @@ impl Playlists {
         true
     }
 
-    /// Alle Plätze im Rad: Zurück, Unterlisten, Tische. Die oberste Ebene zeigt nur die drei festen Plätze.
+    /// All places in the wheel: back, sublists, tables. The top level only shows the three fixed places.
     pub fn items(&self, a: Active, tables: &[Table], cfg: &Config) -> Vec<Item> {
         let kids = |p| self.children(p).into_iter().map(|id| Item::List(Active::User(id)));
         match a {
@@ -438,7 +438,7 @@ impl Playlists {
         }
     }
 
-    /// Die Tische samt Unterlisten, jeder nur einmal
+    /// The tables including sublists, each only once
     pub fn deep(&self, a: Active, tables: &[Table], cfg: &Config) -> Vec<usize> {
         let mut v = self.view(a, tables, cfg);
         let inside = match a {
@@ -456,7 +456,7 @@ impl Playlists {
         v
     }
 
-    /// Die Tische der Liste selbst als Indizes, gefiltert und sortiert.
+    /// The tables of the list itself as indices, filtered and sorted.
     pub fn view(&self, a: Active, tables: &[Table], cfg: &Config) -> Vec<usize> {
         let order = |x: &usize, y: &usize, s: Sort, asc: bool| compare(&tables[*x], &tables[*y], s, asc, cfg.ignore_articles);
         let pick = |f: &dyn Fn(&Table) -> bool| -> Vec<usize> {
@@ -492,7 +492,7 @@ impl Playlists {
         }
     }
 
-    /// Sortierung, nach der die Magna-Tasten springen
+    /// Sorting by which the magna keys jump
     pub fn jump_sort(&self, cfg: &Config) -> Sort {
         match self.active {
             Active::Recent => Sort::LastPlayed,
@@ -523,7 +523,7 @@ mod tests {
         assert!(p.create("abend", None).is_err() && p.create("  ", None).is_err());
         assert!(p.toggle(i, "c") && p.toggle(i, "fehlt") && p.toggle(i, "A"));
         assert_eq!(p.view(Active::User(i), &t, &cfg), [2, 0]);
-        // Verschieben überspringt den fehlenden Tisch, behält ihn aber
+        // Moving skips the missing table but keeps it
         assert!(p.shift(i, "a", -1, |k| k != "fehlt"));
         assert_eq!(p.view(Active::User(i), &t, &cfg), [0, 2]);
         assert_eq!(p.get(i).unwrap().tables.len(), 3);
@@ -540,7 +540,7 @@ mod tests {
         let mut p = fresh();
         let ss = p.create("SS", None).unwrap();
         let em = p.create("EM", None).unwrap();
-        // Gleicher Name in verschiedenen Ebenen ist erlaubt
+        // The same name on different levels is allowed
         let w1 = p.create("Williams", Some(ss)).unwrap();
         let w2 = p.create("Williams", Some(em)).unwrap();
         p.toggle(ss, "a");
@@ -560,7 +560,7 @@ mod tests {
         assert_eq!(p.deep(Active::User(ss), &t, &cfg), [0, 1]);
         assert_eq!(p.path_name(Active::User(w1)), "SS › Williams");
         assert_eq!((p.up(Active::User(w1)), p.up(Active::User(ss)), p.up(Active::All), p.up(Active::Recent), p.up(Active::Root)), (Active::User(ss), Active::Root, Active::Home, Active::Root, Active::Home));
-        // Umhängen: nicht in sich selbst, nicht neben eine gleichnamige Liste
+        // Moving: not into itself, not next to a list with the same name
         assert!(p.move_to(ss, Some(w1)).is_err() && p.move_to(ss, Some(ss)).is_err());
         assert!(p.move_to(w2, Some(ss)).is_err());
         assert!(p.move_to(em, Some(w1)).is_ok());
@@ -628,13 +628,13 @@ mod tests {
     fn reads_old_and_broken_files() {
         let d = std::env::temp_dir().join(format!("vpx_loader_alt_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        // Datei der ersten Fassung, ohne Nummern
+        // File of the first version, without numbers
         std::fs::write(d.join("playlists.json"), r#"{"playlists":[{"name":"A","wheel":"a.png","tables":["x"],"sorted":false},{"name":"B","tables":[]}],"wheels":{"Back":"z.png"}}"#).unwrap();
         let p = Playlists::load(&d, "user:B");
         assert_eq!(p.name(p.active), "B");
         assert_eq!((p.media(Item::List(Active::User(1)), Medium::Wheel), p.media(Item::Back, Medium::Wheel)), ("a.png", "z.png"));
         assert_eq!(p.lists.iter().map(|l| l.id).collect::<Vec<_>>(), [1, 2]);
-        // Doppelte Nummer, unbekannte Oberliste, Kreis
+        // Duplicate number, unknown parent, circle
         std::fs::write(
             d.join("playlists.json"),
             r#"{"playlists":[{"id":1,"name":"A","parent":2,"tables":[]},{"id":2,"name":"B","parent":1,"tables":[]},{"id":2,"name":"C","parent":9,"tables":[]}]}"#,
@@ -652,9 +652,9 @@ mod tests {
         let a1 = p.create("A1", Some(a)).unwrap();
         let b = p.create("B", None).unwrap();
         let c = p.create("C", None).unwrap();
-        // A ist die erste, davor liegt nichts
+        // A is the first, there is nothing before it
         assert_eq!((p.move_in(a), p.move_out(a)), (Ok(false), Ok(false)));
-        // B kommt hinter A1 unter A und wieder zurück zwischen A und C
+        // B goes below A after A1 and back again between A and C
         assert_eq!(p.move_in(b), Ok(true));
         assert_eq!(p.tree(), [(a, 0), (a1, 1), (b, 1), (c, 0)]);
         assert_eq!(p.move_in(b), Ok(true));
@@ -662,7 +662,7 @@ mod tests {
         assert_eq!(p.move_out(b), Ok(true));
         assert_eq!(p.move_out(b), Ok(true));
         assert_eq!(p.tree(), [(a, 0), (a1, 1), (b, 0), (c, 0)]);
-        // Unterlisten wandern mit; gleiche Namen in einer Ebene gehen nicht
+        // Sublists move along; equal names on one level are not possible
         assert_eq!(p.move_sibling(a, 1), true);
         assert_eq!(p.tree(), [(b, 0), (a, 0), (a1, 1), (c, 0)]);
         p.create("B", Some(a)).unwrap();

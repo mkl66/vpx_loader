@@ -1,4 +1,4 @@
-//! Darstellung: Theme-Elemente, Tabellenrad, Loading-Video und Zusatzfenster.
+//! Display: theme elements, table wheel, loading video and extra windows.
 
 use crate::app::App;
 use crate::config::{Fit, tr};
@@ -16,27 +16,27 @@ use std::time::{Duration, Instant};
 
 pub const ACCENT: Color32 = Color32::from_rgb(255, 150, 40);
 const WHEEL_DIM: u32 = 512;
-/// Mitte des Schilds auf den eingebauten Wheels, gemessen ab der Bildmitte
+/// Centre of the plate on the built-in wheels, measured from the centre of the picture
 const BANNER: f32 = 0.2617;
-/// Hersteller und Jahr, wie alle mitgelieferten Themes sie schreiben
+/// Manufacturer and year as all supplied themes write them
 const MAKER: &str = "{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}){/year}";
 
-/// Beschriftung einer Radzelle
+/// Label of a wheel cell
 #[derive(PartialEq)]
 enum Label {
     None,
-    /// in der Mitte eines leeren Wheels
+    /// in the middle of an empty wheel
     Center,
-    /// auf dem Schild der eingebauten Wheels
+    /// on the plate of the built-in wheels
     Banner,
 }
 
-/// Dauer der Überblendung zwischen zwei Tischen
+/// Duration of the crossfade between two tables
 const FADE: f32 = 0.22;
-/// So lange bleibt das alte Bild stehen, wenn das neue noch lädt
+/// The old picture stays this long while the new one is still loading
 const PATIENCE: Duration = Duration::from_millis(1200);
 
-/// Was eine Bildfläche zeigt und woraus sie gerade überblendet
+/// What a picture area shows and what it is fading from
 #[derive(Default)]
 pub struct Fade {
     now: Option<(PathBuf, Tex)>,
@@ -46,7 +46,7 @@ pub struct Fade {
 }
 
 impl Fade {
-    /// Nimmt das gewünschte Bild entgegen; `tex` fehlt, solange es lädt.
+    /// Takes the wanted picture; `tex` is missing while it is loading.
     fn set(&mut self, want: Option<&PathBuf>, tex: Option<Tex>) {
         match (want, tex) {
             (Some(p), Some(t)) => {
@@ -68,14 +68,14 @@ impl Fade {
         self.since = Some(Instant::now());
     }
 
-    /// Die Bilder von unten nach oben mit ihrer Deckkraft
+    /// The pictures from bottom to top with their opacity
     fn layers(&mut self) -> Vec<(Tex, f32)> {
         let x = self.since.map_or(1.0, |s| (s.elapsed().as_secs_f32() / FADE).min(1.0));
         let a = x * x * (3.0 - 2.0 * x);
         if a >= 1.0 {
             self.old = None;
         }
-        // Gleich große Bilder decken sich; das untere bleibt dann voll stehen, sonst würde es dazwischen dunkel
+        // Pictures of the same shape cover each other; the lower one then stays fully opaque, otherwise it would get dark in between
         let same = |o: &Tex| self.now.as_ref().is_some_and(|n| ((n.1.size().x / n.1.size().y) / (o.size().x / o.size().y) - 1.0).abs() < 0.03);
         let old = self.old.clone().map(|o| (o.clone(), if same(&o) { 1.0 } else { 1.0 - a }));
         old.into_iter().chain(self.now.clone().map(|n| (n.1, a))).collect()
@@ -87,7 +87,7 @@ fn rgba(c: [f32; 4]) -> Color32 {
     Color32::from_rgba_unmultiplied(b[0], b[1], b[2], b[3])
 }
 
-/// Zeichnet ein Bild in ein Rechteck. rotation None: quer aufgenommene Bilder in Hochkant-Flächen drehen.
+/// Draws a picture into a rectangle. rotation None: rotate landscape pictures in portrait areas.
 fn draw_media(p: &Painter, tex: &Tex, rect: Rect, fit: Fit, rotation: Option<f32>, blur: bool, alpha: f32) {
     let img = tex.size();
     let deg = rotation.unwrap_or(if img.x > img.y && rect.height() > rect.width() { 90.0 } else { 0.0 });
@@ -102,7 +102,7 @@ fn draw_media(p: &Painter, tex: &Tex, rect: Rect, fit: Fit, rotation: Option<f32
     draw_rotated(&p.with_clip_rect(rect.intersect(p.clip_rect())), id, rect.center(), size, deg, tint);
 }
 
-/// Maßstab der Bedienelemente
+/// Scale of the controls
 pub fn unit(r: Rect) -> f32 {
     (r.height() / 1080.0).min(r.width() / 760.0).max(0.4)
 }
@@ -179,7 +179,7 @@ impl App {
         self.draw_outputs(ctx);
     }
 
-    /// Das Loading-Video füllt das Playfield; den Rand füllt eine unscharfe Kopie.
+    /// The loading video fills the playfield; a blurred copy fills the border.
     fn draw_loading(&mut self, ctx: &egui::Context, p: &Painter, screen: Rect) {
         let fit = self.cfg.loading_fit;
         let ready = match self.session.as_mut().and_then(|s| s.video.as_mut()).and_then(|v| v.poll(ctx)) {
@@ -222,7 +222,7 @@ impl App {
             }
             let [x, y, rw, rh] = e.rect;
             let mut r = Rect::from_min_size(pos2(x0 + x * w, screen.top() + y * screen.height()), vec2(rw * w, rh * screen.height()));
-            // Ist das Fenster breiter als das Theme, reichen Hintergründe trotzdem bis zum Rand
+            // If the window is wider than the theme, backgrounds still reach the edge
             if x <= 0.0 && x + rw >= 1.0 && w < screen.width() && matches!(e.kind, Kind::Media { .. }) && rh >= 1.0 {
                 r = screen;
             }
@@ -275,7 +275,7 @@ impl App {
         }
     }
 
-    /// Das Medium einer Fläche samt dem, aus dem es gerade überblendet
+    /// The medium of an area together with the one it is fading from
     fn faded(&mut self, ctx: &egui::Context, place: String, file: Option<PathBuf>, screen: Rect) -> Vec<(Tex, f32)> {
         let tex = file.as_ref().and_then(|f| self.table_media(ctx, f, screen));
         let fade = self.fades.entry(place).or_default();
@@ -283,7 +283,7 @@ impl App {
         fade.layers()
     }
 
-    /// Lädt die Bilder der Nachbarn im Rad, damit sie beim Blättern sofort da sind.
+    /// Loads the pictures of the neighbours in the wheel, so that they are there at once when browsing.
     fn preload(&mut self, ctx: &egui::Context, screen: Rect) {
         let n = self.view.len() as i32;
         if self.sel_since.elapsed() < Duration::from_millis(350) || n < 2 {
@@ -300,13 +300,13 @@ impl App {
         }
     }
 
-    /// Medium des gewählten Tisches. Videos starten erst, wenn das Rad kurz stillsteht, bis dahin steht ihr erstes Bild.
+    /// Medium of the selected table. Videos only start once the wheel has rested briefly; until then their first frame is shown.
     fn table_media(&mut self, ctx: &egui::Context, f: &PathBuf, screen: Rect) -> Option<Tex> {
         let dim = (screen.width().max(screen.height()) * ctx.pixels_per_point()) as u32;
         if self.sel_since.elapsed() > Duration::from_millis(250) {
             self.media.moving(ctx, f, dim)
         } else if self.sel_since.elapsed() < Duration::from_millis(60) {
-            // Beim schnellen Blättern nur zeigen, was schon da ist
+            // While browsing quickly, only show what is already there
             self.media.cached(f, dim)
         } else {
             self.media.still(f, dim)
@@ -317,9 +317,9 @@ impl App {
         if self.families.contains(file) { FontFamily::Name(file.into()) } else { FontFamily::Proportional }
     }
 
-    /// Infozeilen: Version, Erscheinungsdatum und die Playlists des Tisches
+    /// Info lines: version, release date and the playlists of the table
     fn detail_lines(&mut self, t: &Table) -> String {
-        // Eine Playlist: Anzahl der Tische und Unterlisten
+        // A playlist: number of tables and sublists
         if t.path.as_os_str().is_empty() {
             return t.description.clone();
         }
@@ -330,7 +330,7 @@ impl App {
                 let version = if d.version.is_empty() { t.version.clone() } else { d.version };
                 let date = match (d.released.is_empty(), d.saved.is_empty()) {
                     (false, _) => format_date(&d.released),
-                    // Kein Ersatz für das Erscheinungsdatum, aber ein Anhaltspunkt
+                    // No replacement for the release date, but a hint
                     (true, false) => format!("{} {})", tr("unbekannt (gespeichert", "unknown (saved"), format_date(&d.saved)),
                     _ => tr("unbekannt", "unknown").into(),
                 };
@@ -345,7 +345,7 @@ impl App {
         text
     }
 
-    /// Text eines Themes. Tischinfos stehen hell auf einer dunklen Fläche, damit sie über jedem Playfield lesbar sind.
+    /// Text of a theme. Table details stand bright on a dark panel, so that they can be read on any playfield.
     fn draw_text(&mut self, ctx: &egui::Context, p: &Painter, s: &TextSpec, t: &Table, r: Rect, screen: Rect) {
         let h = screen.height();
         let about_table = s.markdown.contains('{');
@@ -356,7 +356,7 @@ impl App {
         }
         let outer = r;
         let mut r = Rect::from_min_max(r.min + vec2(pad[0], pad[1]), r.max - vec2(pad[2], pad[3]));
-        // Bei Playlists setzt detail_lines die Beschreibung ein
+        // For playlists, detail_lines puts in the description
         let list = t.path.as_os_str().is_empty();
         let mut md = expand(&s.markdown, &|k| if list && k == "description" { Some(String::new()) } else { placeholder(t, k) });
         let mut size = s.font.size * h;
@@ -365,7 +365,7 @@ impl App {
             color = Color32::from_gray(240);
             if main_info {
                 size = size.max(0.019 * h);
-                // Hinter die Zeile mit Hersteller und Jahr, sonst ans Ende
+                // After the line with manufacturer and year, otherwise at the end
                 let at = s.markdown.split('\n').position(|l| l.contains("{manufacturer}")).map(|_| expand(MAKER, &|k| placeholder(t, k)));
                 let extra = self.detail_lines(t);
                 let mut lines: Vec<&str> = md.split('\n').collect();
@@ -373,12 +373,12 @@ impl App {
                 lines.insert(i, &extra);
                 md = lines.join("\n").trim_end().to_string();
             } else {
-                // Einzeiler wie der Dateiname: senkrecht nicht enger als das Feld des Themes
+                // Single lines such as the file name: vertically not tighter than the field of the theme
                 r = Rect::from_min_max(pos2(r.left(), outer.top()), pos2(r.right(), outer.bottom()));
             }
         }
 
-        // Erst alles anordnen, dann die Fläche in passender Größe darunterlegen
+        // Lay out everything first, then put a panel of the right size below it
         enum Block {
             Text(std::sync::Arc<egui::Galley>),
             Image(Tex, egui::Vec2),
@@ -390,7 +390,7 @@ impl App {
             if y > r.height() {
                 break;
             }
-            // Bild: ![Text](table-type:Logo)
+            // Picture: ![Text](table-type:Logo)
             if let Some((_, src)) = line.trim().strip_prefix("![").and_then(|l| l.strip_suffix(')')).and_then(|l| l.split_once("](")) {
                 let file = match src.split_once(':') {
                     Some(("table-type", ty)) => t.media(ty).cloned(),
@@ -459,7 +459,7 @@ impl App {
         }
     }
 
-    /// Bild einer Radzelle und wo ihr Name steht. Nur die stehende Auswahl ist animiert.
+    /// Picture of a wheel cell and where its name stands. Only the resting selection is animated.
     fn wheel_tex(&mut self, ctx: &egui::Context, i: Item, animate: bool) -> (Option<Tex>, Label) {
         let own = if let Item::Table(t) = i { self.tables[t].media("wheel").cloned() } else { self.own_wheel(i) };
         if let Some(f) = own {
@@ -480,7 +480,7 @@ impl App {
         if n == 0 {
             return;
         }
-        // Wenige Tische erscheinen nur einmal, viele laufen endlos um
+        // Few tables appear only once, many go round endlessly
         let half = s.cells as i32 / 2 + 2;
         let (lo, hi) = if n > 2 * half { (-half, half) } else { (-(n - 1) / 2, n / 2) };
         let narrow = s.band.iter().map(|b| b[2] - b[1]).fold(f32::MAX, f32::min).max(0.01);
@@ -525,7 +525,7 @@ impl App {
                 draw_rotated(p, t.full.id(), center, size, deg, tint);
             }
             if label == Label::Banner && tex.is_some() {
-                // So groß wie möglich, aber nicht breiter als das Schild
+                // As large as possible, but not wider than the plate
                 let f = |s: f32| p.layout_no_wrap(name.clone(), FontId::new(s, self.family("builtin:bold")), tint);
                 let full = (size.y * 0.115).max(8.0);
                 let g = f(full * (size.x * 0.70 / f(full).size().x.max(1.0)).min(1.0));
@@ -552,7 +552,7 @@ impl App {
         if resp.clicked()
             && let Some(pos) = resp.interact_pointer_pos()
         {
-            // Zuletzt gezeichnete Zellen liegen vorn
+            // Cells drawn last lie in front
             match cells.iter().rev().find(|c| c.1.contains(pos)).map(|c| c.0) {
                 Some(0) if matches!(self.item(), Some(Item::Table(_))) => self.open_menu(),
                 Some(0) => self.enter(),
@@ -603,7 +603,7 @@ impl App {
         }
     }
 
-    /// Fußzeile mit Playlist und Tasten; beim Wechsel erscheint der Name der Liste groß.
+    /// Footer with playlist and keys; after a change the name of the list appears in large letters.
     fn draw_hints(&mut self, p: &Painter, screen: Rect, u: f32) {
         let bar = screen.with_min_y(screen.bottom() - 26.0 * u);
         p.rect_filled(bar, 0.0, Color32::from_black_alpha(170));
@@ -663,7 +663,7 @@ impl App {
         p.galley(r.center() - g.size() / 2.0, g, Color32::WHITE);
     }
 
-    /// Backglass, ScoreView und Topper in eigenen Fenstern
+    /// Backglass, score view and topper in windows of their own
     fn draw_outputs(&mut self, ctx: &egui::Context) {
         let playing = self.session.as_ref().is_some_and(|s| s.phase == Phase::Playing);
         let table = self.shown();
@@ -688,7 +688,7 @@ impl App {
     }
 }
 
-/// Zerlegt eine Zeile in normale, **fette** und *betonte* Abschnitte.
+/// Splits a line into normal, **bold** and *emphasized* parts.
 fn inline<'a>(line: &str, s: &'a TextSpec) -> Vec<(String, Option<&'a Style>)> {
     let mut out = vec![];
     for (i, part) in line.split("**").enumerate() {
@@ -697,7 +697,7 @@ fn inline<'a>(line: &str, s: &'a TextSpec) -> Vec<(String, Option<&'a Style>)> {
             continue;
         }
         let pieces: Vec<&str> = part.split('*').collect();
-        // Ein einzelner Stern gehört zum Text
+        // A single asterisk belongs to the text
         if pieces.len() % 2 == 0 {
             out.push((part.to_string(), None));
             continue;

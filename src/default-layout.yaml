@@ -1,4 +1,4 @@
-# Ersatzlayout, falls kein Theme von VPX gefunden wird
+# Fallback layout if no VPX theme is found
 elements:
   - { type: media, rect: [0, 0, 1, 1], attract: true, source: "table-type:Playfield", fit: cover, blur: true }
   - { type: media, rect: [0, 0, 1, 0.68], attract: true, source: "table-type:Playfield", rotation: auto }

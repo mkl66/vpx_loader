@@ -2,7 +2,7 @@
 name = "vpx_loader"
 version = "1.0.0"
 edition = "2024"
-description = "Frontend für Visual Pinball X 10.9 mit Playlists und Loading-Videos"
+description = "Frontend for Visual Pinball X 10.9 with playlists and loading videos"
 repository = "https://github.com/mkl66/vpx_loader"
 license-file = "LICENSE"
 
@@ -30,7 +30,7 @@ windows-sys = { version = "0.60", features = [
 ] }
 
 [target.'cfg(not(windows))'.dependencies]
-# Nur X11: Unter Wayland dürfte das Programm seine Fenster nicht selbst anordnen
+# X11 only: under Wayland the program would not be allowed to arrange its own windows
 eframe = { version = "0.33", default-features = false, features = ["x11"] }
 x11rb = { version = "0.13", features = ["randr"] }
 
@@ -38,6 +38,6 @@ x11rb = { version = "0.13", features = ["randr"] }
 lto = "thin"
 strip = true
 
-# Auch Testläufe sollen Videos flüssig umrechnen
+# Test runs should convert videos smoothly too
 [profile.dev.package."*"]
 opt-level = 2

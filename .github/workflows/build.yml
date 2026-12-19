@@ -1,8 +1,8 @@
-# Baut den VPX Loader für Windows und Linux: bei jedem Push auf main, bei Pull Requests und von Hand. Die fertigen
-# Pakete liegen dann als Artefakte beim Lauf.
+# Builds VPX Loader for Windows and Linux: at every push to main, for pull requests and by hand. The finished packages
+# are then attached to the run as artifacts.
 #
-# Ein Release: Version in Cargo.toml setzen, dann einen kommentierten Tag hochladen. Sein Text wird der Text des Release.
-#     git tag -a v1.0.0 -m "..."   und   git push origin v1.0.0
+# A release: set the version in Cargo.toml, then push an annotated tag. Its message becomes the text of the release.
+#     git tag -a v1.0.0 -m "..."   then   git push origin v1.0.0
 name: Build
 
 on:
@@ -24,7 +24,7 @@ jobs:
           - os: windows-latest
             platform: windows-x64
             exe: vpx_loader.exe
-          # Die ältere Version hält die Anforderung an die glibc niedrig
+          # The older version keeps the required glibc low
           - os: ubuntu-22.04
             platform: linux-x64
             exe: vpx_loader
@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Linux-Pakete
+      - name: Linux packages
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
@@ -43,42 +43,42 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Version lesen
+      - name: Read the version
         shell: bash
         run: |
           version=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "Der Tag $GITHUB_REF_NAME passt nicht zur Version $version in Cargo.toml"; exit 1
+            echo "Tag $GITHUB_REF_NAME does not match the version $version in Cargo.toml"; exit 1
           fi
           echo "NAME=vpx_loader-$version-${{ matrix.platform }}" >> "$GITHUB_ENV"
 
       - name: Tests
         run: cargo test --release --locked
 
-      - name: Bauen
+      - name: Build
         run: cargo build --release --locked
 
-      - name: Probelauf
+      - name: Smoke test
         if: runner.os == 'Linux'
-        run: bash .github/probelauf.sh
+        run: bash .github/smoke-test.sh
 
       - uses: actions/upload-artifact@v7
         if: runner.os == 'Linux' && always()
         with:
-          name: probelauf-bilder
-          path: probelauf/*.png
+          name: smoke-test-screenshots
+          path: smoke-test/*.png
           if-no-files-found: ignore
 
-      - name: Packen
+      - name: Pack
         shell: bash
         run: |
           mkdir -p "dist/$NAME"
-          cp "target/release/${{ matrix.exe }}" README.md LICENSE "dist/$NAME/"
+          cp "target/release/${{ matrix.exe }}" README.md README_de.md LICENSE "dist/$NAME/"
           cd dist
           if [ "$RUNNER_OS" = Windows ]; then
             7z a -tzip "$NAME.zip" "./$NAME/*" > /dev/null
           else
-            # tar behält im Gegensatz zu vielen Zip-Programmen das Ausführungsrecht
+            # unlike many zip programs, tar keeps the execute permission
             tar -czf "$NAME.tar.gz" "$NAME"
           fi
 
@@ -105,7 +105,7 @@ jobs:
           path: artifacts
           merge-multiple: true
 
-      - name: Release anlegen
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}

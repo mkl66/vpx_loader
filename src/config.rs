@@ -1,4 +1,4 @@
-//! Eigene Einstellungen (config.json) und Lesezugriff auf die VPinballX.ini.
+//! Own settings (config.json) and read access to VPinballX.ini.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -11,7 +11,7 @@ pub fn set_german(on: bool) {
     GERMAN.store(on, Ordering::Relaxed);
 }
 
-/// Wählt den Text der eingestellten Sprache.
+/// Picks the text of the selected language.
 pub fn tr<'a>(de: &'a str, en: &'a str) -> &'a str {
     if GERMAN.load(Ordering::Relaxed) { de } else { en }
 }
@@ -53,8 +53,8 @@ impl TableType {
         }
     }
 
-    /// Aus dem Eintrag "Type" der .info (SS, EM, PM, Original). Eigenkreationen stehen dort oft als SS, deshalb geht der
-    /// Hersteller "Original" vor. Ohne Eintrag entscheidet das Baujahr: Ab 1977 wurde elektronisch gebaut.
+    /// From the entry "Type" of the .info (SS, EM, PM, Original). Original creations are often listed there as SS, so the
+    /// manufacturer "Original" comes first. Without an entry the year decides: from 1977 on, games were built electronically.
     pub fn of(entry: &str, manufacturer: &str, year: i32) -> Option<Self> {
         let e = entry.trim().to_lowercase();
         if manufacturer.trim().to_lowercase().starts_with("original") || e.starts_with("orig") {
@@ -82,14 +82,14 @@ pub enum Fit {
 pub struct Config {
     pub german: bool,
     pub vpx_exe: String,
-    /// Eigene Einstellungsdatei für VPX; leer: die VPinballX.ini aus dem Einstellungsordner
+    /// Custom settings file for VPX; empty: the VPinballX.ini of the settings folder
     pub vpx_ini: String,
     pub ffmpeg: String,
     pub table_folders: Vec<String>,
     pub theme: String,
     pub last_table: String,
     pub last_playlist: String,
-    /// Medien für Playlists; leer: "Frontend Media" neben dem Programm oder bei VPX
+    /// Media for playlists; empty: "Frontend Media" next to the program or near VPX
     #[serde(alias = "wheel_folder")]
     pub media_folder: String,
     pub sort: Sort,
@@ -107,11 +107,11 @@ pub struct Config {
     pub loading_volume: u32,
     pub loading_fit: Fit,
     pub loading_progress: bool,
-    /// Mindestanzeigedauer in Sekunden, auch wenn der Tisch früher bereit ist
+    /// Minimum display time in seconds, even if the table is ready earlier
     pub loading_min_secs: u32,
-    /// Ersatzvideo für Tische ohne eigenes Loading-Video
+    /// Fallback video for tables without a loading video of their own
     pub loading_fallback: String,
-    /// Weitere Ordner mit Loading-Videos, z. B. aus PinUP Popper
+    /// More folders with loading videos, for example from PinUP Popper
     pub loading_folders: Vec<String>,
 }
 
@@ -150,8 +150,8 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Lädt die config.json. Beim ersten Start werden die Frontend-Einstellungen
-    /// von VPX übernommen. Eine unlesbare Datei wird gesichert, nicht überschrieben.
+    /// Loads config.json. The first start takes over the frontend settings
+    /// of VPX. An unreadable file is backed up, not overwritten.
     pub fn load(dir: &Path, ini: &Ini) -> Self {
         let file = dir.join("config.json");
         let mut cfg = match std::fs::read_to_string(&file) {
@@ -210,7 +210,7 @@ pub fn split_list(s: &str) -> Vec<String> {
     s.split(';').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect()
 }
 
-/// Schreibt über eine Nachbardatei, damit ein Abbruch nie eine halbe Datei hinterlässt.
+/// Writes through a neighbouring file, so that an abort never leaves half a file behind.
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
@@ -224,7 +224,7 @@ pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     })
 }
 
-/// VPinballX.ini, nur lesend. Schlüssel ohne Beachtung der Groß-/Kleinschreibung.
+/// VPinballX.ini, read only. Keys are not case-sensitive.
 #[derive(Default)]
 pub struct Ini {
     map: HashMap<(String, String), String>,
@@ -260,9 +260,9 @@ impl Ini {
         self.get(section, key).parse().unwrap_or(default)
     }
 
-    /// Fensterposition (x, y, b, h) einer Ausgabe in Pixeln des Desktops.
+    /// Window position (x, y, w, h) of an output in desktop pixels.
     pub fn window(&self, section: &str, name: &str) -> Option<[i32; 4]> {
-        // "XG27AQDMG [0, 0]" trägt die Lage des Bildschirms im Namen
+        // "XG27AQDMG [0, 0]" carries the position of the screen in its name
         let display = self.get(section, &format!("{name}Display"));
         let origin = display
             .rsplit_once('[')
@@ -282,7 +282,7 @@ impl Ini {
     }
 }
 
-/// Ordner der VPX-Einstellungen: der höchste vorhandene Versionsordner ab 10.9.
+/// Folder of the VPX settings: the highest existing version folder from 10.9 on.
 pub fn default_prefs() -> PathBuf {
     let base = crate::win::vpx_prefs_base().join("VPinballX");
     std::fs::read_dir(&base)
@@ -299,7 +299,7 @@ pub fn default_prefs() -> PathBuf {
         .map_or(base, |(_, p)| p)
 }
 
-/// ffmpeg: Einstellung, dann neben dem Programm, dann im PATH.
+/// ffmpeg: the setting, then next to the program, then in the PATH.
 pub fn find_ffmpeg(configured: &str) -> Option<PathBuf> {
     let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
     let mut candidates = vec![PathBuf::from(configured)];

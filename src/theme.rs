@@ -1,4 +1,4 @@
-//! Themes von VPX 10.9 (layout.yaml) lesen und deren Textvorlagen auswerten.
+//! Reads the themes of VPX 10.9 (layout.yaml) and evaluates their text templates.
 
 use serde_yaml_ng::Value;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ pub struct Style {
     pub file: Option<String>,
     pub scale: f32,
     pub color: Option<[f32; 4]>,
-    /// Trennlinie unter Überschriften
+    /// Line below headings
     pub line: bool,
 }
 
@@ -51,7 +51,7 @@ pub struct WheelSpec {
 
 #[derive(Clone, Debug)]
 pub enum Kind {
-    /// rotation None: automatisch
+    /// rotation None: automatic
     Media { source: Source, cover: bool, blur: bool, rotation: Option<f32> },
     Text(Box<TextSpec>),
     Wheel(WheelSpec),
@@ -83,7 +83,7 @@ pub struct Theme {
 
 const BUILTIN: &str = include_str!("default-layout.yaml");
 
-/// Alle gefundenen Themes (Name, Ordner)
+/// All themes found (name, folder)
 pub fn discover(vpx_exe: &str) -> Vec<(String, PathBuf)> {
     let root = Path::new(vpx_exe).parent().map(|d| d.join("assets").join("frontend"));
     let mut out: Vec<(String, PathBuf)> = root
@@ -98,7 +98,7 @@ pub fn discover(vpx_exe: &str) -> Vec<(String, PathBuf)> {
     out
 }
 
-/// Layouts eines Ordners mit ihrem Seitenverhältnis; 0 steht für "wie der Bildschirm".
+/// Layouts of a folder with their aspect ratio; 0 stands for "like the screen".
 fn layouts(dir: &Path) -> Vec<(f32, PathBuf)> {
     let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
     rd.flatten()
@@ -116,7 +116,7 @@ fn layouts(dir: &Path) -> Vec<(f32, PathBuf)> {
 }
 
 fn nearest(mut l: Vec<(f32, PathBuf)>, aspect: f32) -> Option<(f32, PathBuf)> {
-    // Bei Gleichstand gewinnt die breitere Variante, das Layout ohne Angabe ist nur Ersatz
+    // In a tie the wider variant wins, the layout without a ratio is only a fallback
     l.sort_by(|a, b| b.0.total_cmp(&a.0));
     let fallback = l.iter().find(|x| x.0 == 0.0).cloned();
     let distance = |x: &(f32, PathBuf)| (x.0 / aspect).ln().abs();
@@ -185,7 +185,7 @@ fn triggers(v: Option<&Value>, default: &[Trigger]) -> Vec<Trigger> {
 
 fn parse(text: &str, dir: &Path) -> Result<Vec<Element>, String> {
     let doc: Value = serde_yaml_ng::from_str(text).map_err(|e| e.to_string())?;
-    let list = doc.get("elements").and_then(Value::as_sequence).ok_or("'elements' fehlt")?;
+    let list = doc.get("elements").and_then(Value::as_sequence).ok_or("'elements' is missing")?;
     Ok(list.iter().filter_map(|e| element(e, dir)).collect())
 }
 
@@ -261,7 +261,7 @@ fn element(e: &Value, dir: &Path) -> Option<Element> {
     })
 }
 
-/// Lineare Interpolation des Bandes an der Stelle x
+/// Linear interpolation of the band at position x
 pub fn band_at(band: &[[f32; 3]], x: f32) -> (f32, f32) {
     let (first, last) = (band[0], band[band.len() - 1]);
     if x <= first[0] {
@@ -276,8 +276,8 @@ pub fn band_at(band: &[[f32; 3]], x: f32) -> (f32, f32) {
     (last[1], last[2])
 }
 
-/// Wertet {platzhalter} und {#bedingung}…{/bedingung} aus.
-/// `value` liefert None für unbekannte Namen und einen leeren Text für fehlende Werte.
+/// Evaluates {placeholder} and {#condition}…{/condition}.
+/// `value` returns None for unknown names and an empty text for missing values.
 pub fn expand(t: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
     let mut out = String::new();
     let mut rest = t;
@@ -300,7 +300,7 @@ pub fn expand(t: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
             rest = &rest[j + 1..];
             continue;
         }
-        // Unbekanntes bleibt unverändert stehen
+        // Unknown parts stay as they are
         out.push_str(&rest[..=j]);
         rest = &rest[j + 1..];
     }
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(band_at(&[[0.0, 0.0, 1.0], [1.0, 1.0, 3.0]], 0.5), (0.5, 2.0));
     }
 
-    /// Liest alle Themes der lokalen VPX-Installation, falls vorhanden.
+    /// Reads all themes of the local VPX installation, if there is one.
     #[test]
     fn installed_themes() {
         let Some(exe) = crate::win::registered_vpx() else { return };

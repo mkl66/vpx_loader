@@ -1,4 +1,4 @@
-//! Medien für Playlists und Navigation aus dem Media-Ordner, aufgebaut wie bei PinUP Popper.
+//! Media for playlists and navigation from the media folder, laid out as in PinUP Popper.
 
 use crate::config::tr;
 use crate::library::{is_video, rank};
@@ -11,7 +11,7 @@ pub fn builtin(name: &str) -> PathBuf {
     format!("{PREFIX}{name}").into()
 }
 
-/// Bilddaten eines eingebauten Wheels
+/// Picture data of a built-in wheel
 pub fn embedded(p: &Path) -> Option<&'static [u8]> {
     Some(match p.to_str()?.strip_prefix(PREFIX)? {
         "back" => include_bytes!("../assets/wheels/back.png"),
@@ -24,7 +24,7 @@ pub fn embedded(p: &Path) -> Option<&'static [u8]> {
     })
 }
 
-/// Zuordnung "ausdrücklich nichts anzeigen"
+/// Assignment "explicitly show nothing"
 pub const NONE: &str = "-";
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -53,7 +53,7 @@ pub const ALL: [Medium; 9] = [
 ];
 
 impl Medium {
-    /// Unterordner, der erste ist der übliche
+    /// Subfolders, the first one is the usual one
     pub fn dirs(self) -> &'static [&'static str] {
         match self {
             Self::Wheel => &["Wheel", "System"],
@@ -68,7 +68,7 @@ impl Medium {
         }
     }
 
-    /// Name in der playlists.json; in Kleinbuchstaben zugleich der Medientyp eines Tisches
+    /// Name in playlists.json; in lower case also the media type of a table
     pub fn id(self) -> String {
         format!("{self:?}")
     }
@@ -91,7 +91,7 @@ impl Medium {
         matches!(self, Self::Audio | Self::AudioLaunch)
     }
 
-    /// Wird beim Anzeigen der Playlist auf einem Bildschirm gezeigt (das Wheel steht im Rad)
+    /// Is shown on a screen while the playlist is displayed (the wheel stands in the wheel)
     pub fn on_screen(self) -> bool {
         matches!(self, Self::Playfield | Self::Backglass | Self::ScoreView | Self::Topper | Self::GameHelp)
     }
@@ -103,7 +103,7 @@ impl Medium {
 
 pub type Files = HashMap<Medium, Vec<PathBuf>>;
 
-/// Der eingestellte Ordner, sonst "Frontend Media" neben diesem Programm oder in der Nähe von VPX
+/// The folder from the settings, otherwise "Frontend Media" next to this program or near VPX
 pub fn find_dir(configured: &str, vpx_exe: &str) -> Option<PathBuf> {
     if !configured.is_empty() {
         return Some(configured.into());
@@ -116,7 +116,7 @@ pub fn find_dir(configured: &str, vpx_exe: &str) -> Option<PathBuf> {
     ["Frontend Media", "Frontend Wheels"].iter().flat_map(|n| places.iter().map(move |d| d.join(n))).find(|d| d.is_dir())
 }
 
-/// Alle Dateien nach Art, je Unterordner nach Namen sortiert, bewegte vor stehenden
+/// All files by kind, sorted by name within each subfolder, moving ones before still ones
 pub fn scan(dir: &Path) -> Files {
     ALL.iter()
         .map(|m| {
@@ -125,7 +125,7 @@ pub fn scan(dir: &Path) -> Files {
                 collect(&dir.join(d), *m, 3, &mut v);
             }
             if *m == Medium::Wheel {
-                // Wheels dürfen auch direkt im Ordner liegen
+                // Wheels may also lie directly in the folder
                 collect(dir, *m, 0, &mut v);
             }
             (*m, v)
@@ -138,7 +138,7 @@ fn collect(dir: &Path, m: Medium, depth: u32, out: &mut Vec<PathBuf>) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let (p, n) = (e.path(), e.file_name().to_string_lossy().to_lowercase());
         if p.is_dir() {
-            // pthumbs und vsthumbs sind Vorschaubilder von Popper
+            // pthumbs and vsthumbs are preview pictures of Popper
             if depth > 0 && !n.ends_with("thumbs") {
                 dirs.push(p);
             }
@@ -154,14 +154,14 @@ fn collect(dir: &Path, m: Medium, depth: u32, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Vergleichsform eines Namens: ohne "(Wheel)", "pl_", Leer- und Sonderzeichen
+/// Form of a name for comparing: without "(Wheel)", "pl_", spaces and special characters
 fn plain(s: &str) -> String {
     let s = s.trim().to_lowercase();
     let s = s.strip_prefix('(').and_then(|r| r.split_once(')')).map_or(s.as_str(), |r| r.1).trim();
     s.strip_prefix("pl_").unwrap_or(s).chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// Die zugeordnete Datei, sonst die erste mit passendem Namen. Mehrzahl und Einzahl gelten notfalls als gleich.
+/// The assigned file, otherwise the first with a matching name. Plural and singular count as equal if nothing else fits.
 pub fn resolve(assigned: &str, names: &[String], dir: Option<&Path>, files: &[PathBuf]) -> Option<PathBuf> {
     if assigned == NONE {
         return None;
@@ -178,7 +178,7 @@ pub fn resolve(assigned: &str, names: &[String], dir: Option<&Path>, files: &[Pa
     by(&plain).or_else(|| by(&|s| plain(s).trim_end_matches('s').to_string()))
 }
 
-/// Dateien im Media-Ordner werden relativ gespeichert, damit er umziehen kann
+/// Files in the media folder are stored relative to it, so that it can be moved
 pub fn stored(file: &Path, dir: Option<&Path>) -> String {
     dir.and_then(|d| file.strip_prefix(d).ok()).unwrap_or(file).to_string_lossy().into()
 }
@@ -206,14 +206,14 @@ mod tests {
         let get = |m: Medium, a: &str, n: &[&str]| {
             resolve(a, &n.iter().map(|s| s.to_string()).collect::<Vec<_>>(), Some(&d), &all[&m]).map(|p| stored(&p, Some(&d)).replace('\\', "/")).unwrap_or_default()
         };
-        // Der volle Pfad im Baum geht vor, bewegte Bilder gehen vor stehenden
+        // The full path in the tree comes first, moving pictures come before still ones
         assert_eq!(get(Medium::Wheel, "", &["SS › Williams", "Williams"]), "Wheel/SS - Williams.png");
         assert_eq!(get(Medium::Wheel, "", &["EM › Williams", "Williams"]), "Wheel/pl_Williams.apng");
         assert_eq!(get(Medium::Wheel, "", &["Solid States"]), "Wheel/pl_Solid State.png");
         assert_eq!(get(Medium::Wheel, "", &["Back", "goback"]), "System/goback.png");
         assert_eq!(get(Medium::Wheel, "", &["Frei"]), "Frei.png");
         assert_eq!(get(Medium::Audio, "", &["williams"]), "Audio/pl_Williams.mp3");
-        // Zuordnung geht vor; fehlt die Datei, gilt wieder der Name; "-" heißt: nichts
+        // The assignment comes first; if the file is missing, the name counts again; "-" means: nothing
         assert_eq!(get(Medium::Wheel, "Frei.png", &["Williams"]), "Frei.png");
         assert_eq!(get(Medium::Wheel, "weg.png", &["Williams"]), "Wheel/pl_Williams.apng");
         assert_eq!(get(Medium::Wheel, NONE, &["Williams"]), "");

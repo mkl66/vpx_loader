@@ -1,4 +1,4 @@
-//! Startet VPX und erkennt am Log, wann der Tisch geladen ist.
+//! Starts VPX and sees from its log when the table is loaded.
 
 use crate::audio::Sound;
 use crate::media::Video;
@@ -8,16 +8,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-/// Liest neue Zeilen aus vpinball.log.
+/// Reads new lines from vpinball.log.
 pub struct LogWatch {
     path: PathBuf,
     offset: u64,
     partial: Vec<u8>,
-    /// Ladefortschritt 0 bis 1 und die Meldung dazu
+    /// Loading progress 0 to 1 and its message
     pub progress: f32,
     pub message: String,
     pub ready: bool,
-    /// VPX hat seit dem Start etwas geschrieben
+    /// VPX has written something since the start
     pub alive: bool,
 }
 
@@ -31,7 +31,7 @@ impl LogWatch {
         let Ok(mut f) = std::fs::File::open(&self.path) else { return };
         let len = f.metadata().map_or(0, |m| m.len());
         if len < self.offset {
-            // VPX hat ein neues Log begonnen
+            // VPX has begun a new log
             self.offset = 0;
             self.partial.clear();
         }
@@ -70,7 +70,7 @@ pub enum Phase {
 
 pub struct Session {
     pub child: Child,
-    /// Pfad des gestarteten Tisches; None, wenn VPX selbst geöffnet wurde
+    /// Path of the started table; None if VPX itself was opened
     pub table: Option<PathBuf>,
     pub phase: Phase,
     pub started: Instant,
@@ -80,16 +80,16 @@ pub struct Session {
     pub sound: Option<Sound>,
     pub sound_decided: bool,
     pub aborted: bool,
-    /// Die Taste, die den Start ausgelöst hat, ist wieder losgelassen
+    /// The key that triggered the launch has been released
     pub keys_released: bool,
     checked: Instant,
 }
 
-/// Ohne lesbares Log gilt der Tisch nach dieser Zeit als geladen, sobald ein Fenster da ist.
+/// Without a readable log, the table counts as loaded after this time as soon as there is a window.
 const NO_LOG_TIMEOUT: Duration = Duration::from_secs(20);
 
 impl Session {
-    /// `command` ist z. B. "-Play". `prefs` und `ini` werden nur übergeben, wenn sie vom Standard abweichen.
+    /// `command` is for example "-Play". `prefs` and `ini` are only passed on if they differ from the default.
     pub fn start(exe: &Path, command: Option<&str>, table: Option<&Path>, prefs: &Path, custom_prefs: bool, ini: Option<&Path>) -> Result<Self, String> {
         let log = LogWatch::new(prefs.join("vpinball.log"));
         let mut c = Command::new(exe);
@@ -121,7 +121,7 @@ impl Session {
         })
     }
 
-    /// Ist der Tisch spielbereit, oder wartet VPX mit einem Dialog auf eine Antwort?
+    /// Is the table ready to play, or is VPX waiting for an answer in a dialog?
     pub fn loaded(&mut self, min: Duration) -> bool {
         self.log.poll();
         if self.log.ready {
@@ -147,8 +147,8 @@ mod tests {
         std::fs::write(&p, format!("{}\n2026 INFO  [Main] [Player::Player@470] Startup done\n", "x".repeat(200))).unwrap();
         let mut w = LogWatch::new(p.clone());
         w.poll();
-        assert!(!w.ready && !w.alive, "alte Einträge zählen nicht");
-        // Neues, kürzeres Log mit angefangener Zeile
+        assert!(!w.ready && !w.alive, "old entries do not count");
+        // New, shorter log with a line just begun
         let part = "x [LoadProgress::SetProgress@18] Init R... 5%\nab";
         std::fs::write(&p, part).unwrap();
         w.poll();

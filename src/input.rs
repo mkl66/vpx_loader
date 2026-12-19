@@ -1,4 +1,4 @@
-//! Tastatur (mit getrennten Umschalt-/Strg-Tasten) und Gamepad als Aktionen.
+//! Keyboard (with separate left and right shift/ctrl keys) and gamepad as actions.
 
 use crate::config::Ini;
 use crate::win;
@@ -25,7 +25,7 @@ pub enum Act {
     Tree(Tree),
 }
 
-/// Strg-Befehle im Playlist-Baum
+/// Ctrl commands in the playlist tree
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Tree {
     Up,
@@ -36,7 +36,7 @@ pub enum Tree {
     Delete,
 }
 
-/// Tasten zusammen mit Strg; "+" gibt es auch auf dem Ziffernblock
+/// Keys together with Ctrl; "+" also exists on the number pad
 const CHORDS: [(i32, Act); 7] = [
     (0x26, Act::Tree(Tree::Up)),
     (0x28, Act::Tree(Tree::Down)),
@@ -53,7 +53,7 @@ impl Act {
     }
 }
 
-/// SDL-Scancode → virtuelle Windows-Taste
+/// SDL scancode → virtual Windows key
 fn vk_from_sdl(c: u32) -> Option<i32> {
     Some(match c {
         4..=29 => 0x41 + c as i32 - 4,
@@ -87,7 +87,7 @@ fn vk_from_sdl(c: u32) -> Option<i32> {
     })
 }
 
-/// Tasten aus einem Eintrag wie "Key;225 | Key;30"
+/// Keys from an entry like "Key;225 | Key;30"
 fn mapped(v: &str) -> Vec<i32> {
     v.split("Key;")
         .skip(1)
@@ -103,17 +103,17 @@ struct Held {
 pub struct Input {
     keys: Vec<(i32, Act)>,
     held: HashMap<Act, Held>,
-    /// Tasten, die beim Erhalt des Fokus schon gedrückt waren, zählen erst nach dem Loslassen
+    /// Keys already held when the focus arrives only count after their release
     blocked: Vec<i32>,
     focused: bool,
-    /// Strg wird im Playlist-Baum gehalten
+    /// Ctrl is being held in the playlist tree
     ctrl: bool,
     pad: Option<gilrs::Gilrs>,
 }
 
 impl Input {
     pub fn new(ini: &Ini) -> Self {
-        // Feste Tasten; die Belegung aus VPX kommt dazu
+        // Fixed keys; the mapping of VPX is added to them
         let mut keys = vec![
             (0x25, Act::Left),
             (0x27, Act::Right),
@@ -149,22 +149,22 @@ impl Input {
         Self { keys, held: HashMap::new(), blocked: vec![], focused: false, ctrl: false, pad: gilrs::Gilrs::new().ok() }
     }
 
-    /// Liefert bei gehaltenem Strg die Befehle des Playlist-Baums statt der üblichen Belegung.
+    /// While Ctrl is held, returns the commands of the playlist tree instead of the usual mapping.
     fn chord(&mut self, tree: bool, down: &dyn Fn(i32) -> bool) -> Option<Vec<Act>> {
-        // AltGr meldet sich auch als Strg
+        // AltGr also reports itself as Ctrl
         let alt = down(0xA4) || down(0xA5);
         if tree && !alt && (down(0xA2) || down(0xA3)) {
             self.ctrl = true;
             return Some(CHORDS.iter().filter(|(k, _)| down(*k) && !self.blocked.contains(k)).map(|c| c.1).collect());
         }
         if std::mem::take(&mut self.ctrl) {
-            // Noch gehaltene Pfeile sollen jetzt nicht die Markierung bewegen
+            // Arrows still held must not move the marker now
             self.blocked.extend(self.keys.iter().chain(&CHORDS).map(|k| k.0).filter(|k| down(*k)));
         }
         None
     }
 
-    /// Alle in diesem Bild ausgelösten Aktionen. `tree`: Der Playlist-Baum ist offen.
+    /// All actions triggered in this frame. `tree`: the playlist tree is open.
     pub fn poll(&mut self, tree: bool) -> Vec<Act> {
         while self.pad.as_mut().and_then(|p| p.next_event()).is_some() {}
         if !win::we_are_foreground() {
@@ -215,7 +215,7 @@ impl Input {
                     out.push(a);
                 }
                 Some(h) if a.repeats() && now >= h.next => {
-                    // Halten blättert weiter und wird dabei schneller
+                    // Holding keeps browsing and gets faster
                     let t = (now - h.since).as_secs_f32();
                     h.next = now + Duration::from_secs_f32((0.16 - t * 0.03).max(0.04));
                     out.push(a);
@@ -226,7 +226,7 @@ impl Input {
         out
     }
 
-    /// Verwirft gedrückte Tasten, etwa nach einer Texteingabe.
+    /// Drops pressed keys, for example after a text input.
     pub fn reset(&mut self) {
         self.focused = false;
         self.ctrl = false;
@@ -247,9 +247,9 @@ mod tests {
     #[test]
     fn ctrl_in_the_tree() {
         let mut i = Input { keys: vec![(0x26, Act::Up), (0xA2, Act::GroupPrev)], held: HashMap::new(), blocked: vec![], focused: true, ctrl: false, pad: None };
-        // Außerhalb des Baums bleibt alles wie belegt
+        // Outside the tree everything stays as mapped
         assert_eq!(i.chord(false, &|k| k == 0xA2), None);
-        // Strg+Pfeil; danach noch gehaltene Pfeile sind gesperrt
+        // Ctrl+arrow; arrows still held afterwards are blocked
         assert_eq!(i.chord(true, &|k| k == 0xA2), Some(vec![]));
         assert_eq!(i.chord(true, &|k| k == 0xA2 || k == 0x26), Some(vec![Act::Tree(Tree::Up)]));
         assert_eq!(i.chord(true, &|k| k == 0x26), None);
@@ -258,7 +258,7 @@ mod tests {
         assert_eq!(i.chord(true, &|k| k == 0x26), None);
         assert!(i.blocked.is_empty());
         assert_eq!(i.chord(true, &|k| k == 0xA3 || k == 0x6B), Some(vec![Act::Tree(Tree::New)]));
-        // AltGr ist kein Strg
+        // AltGr is not Ctrl
         assert_eq!(i.chord(true, &|k| k == 0xA2 || k == 0xA5 || k == 0xBB), None);
     }
 

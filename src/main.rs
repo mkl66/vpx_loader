@@ -23,9 +23,9 @@ use eframe::egui;
 use std::path::PathBuf;
 
 const HELP: &str = "VPX Loader\n
---config-dir ORDNER   Ordner für config.json und playlists.json (Standard: %APPDATA%\\vpx_loader, unter Linux ~/.config/vpx_loader)
---prefs ORDNER        Einstellungsordner von VPX, wird als -PrefPath weitergegeben
---window X,Y,B,H      Fensterlage in Pixeln statt der Werte aus VPinballX.ini";
+--config-dir FOLDER   Folder for config.json and playlists.json (default: %APPDATA%\\vpx_loader, on Linux ~/.config/vpx_loader)
+--prefs FOLDER        Settings folder of VPX, passed on as -PrefPath
+--window X,Y,W,H      Window position in pixels instead of the values from VPinballX.ini";
 
 pub struct Args {
     pub config_dir: PathBuf,
@@ -37,13 +37,13 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut out = Args { config_dir: win::config_base().join("vpx_loader"), prefs: None, window: None };
     let mut args = args;
     while let Some(a) = args.next() {
-        let mut value = || args.next().ok_or(format!("{a}: Wert fehlt"));
+        let mut value = || args.next().ok_or(format!("{a}: value missing"));
         match a.as_str() {
             "--config-dir" => out.config_dir = value()?.into(),
             "--prefs" => out.prefs = Some(value()?.into()),
             "--window" => {
                 let v: Vec<i32> = value()?.split(',').filter_map(|s| s.trim().parse().ok()).collect();
-                out.window = Some(v.try_into().map_err(|_| "--window braucht X,Y,B,H")?);
+                out.window = Some(v.try_into().map_err(|_| "--window needs X,Y,W,H")?);
             }
             _ => return Err(HELP.into()),
         }
@@ -66,7 +66,7 @@ fn main() {
     let icon = egui::IconData { width: logo.width(), height: logo.height(), rgba: logo.into_raw() };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_title(app::TITLE).with_icon(icon).with_decorations(false).with_inner_size([800.0, 600.0]),
-        // Mehrere Fenster würden sonst nacheinander auf den Bildwechsel warten
+        // Several windows would otherwise wait for the screen refresh one after another
         vsync: false,
         ..Default::default()
     };

@@ -1,4 +1,4 @@
-//! Tabellen-Bibliothek: Ordner durchsuchen, .info und medias nach den Regeln von VPX 10.9 zuordnen.
+//! Table library: scans folders and assigns .info and medias by the rules of VPX 10.9.
 
 use crate::config::{Filter, Sort, TableType, write_atomic};
 use serde_json::{Map, Value, json};
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, Default)]
 pub struct Table {
     pub path: PathBuf,
-    /// Pfad relativ zum Tabellenordner, dient Playlists als Schlüssel
+    /// Path relative to the tables folder, the key used by playlists
     pub key: String,
     pub stem: String,
     pub folder: String,
@@ -26,18 +26,18 @@ pub struct Table {
     pub play_count: i64,
     pub last_played: String,
     pub runtime: i64,
-    /// Version laut .info, Ersatz für die Angabe in der Tischdatei
+    /// Version according to the .info, replacement for the one in the table file
     pub version: String,
-    /// Medientyp in Kleinbuchstaben → Datei
+    /// Media type in lower case → file
     pub media: BTreeMap<String, PathBuf>,
 }
 
 pub const VIDEO: &[&str] = &["mp4", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "m4v", "f4v", "wmv", "flv"];
 const STILL: &[&str] = &["png", "jpg", "jpeg", "webp"];
-/// Alle Bild- und Videoformate, für Auswahldialoge
+/// All picture and video formats, for file dialogs
 pub const PICTURES: &[&str] = &["png", "apng", "jpg", "jpeg", "webp", "mp4", "mkv", "webm", "avi", "mov", "mpg", "mpeg", "m4v", "f4v", "wmv", "flv"];
 pub const AUDIO: &[&str] = &["mp3", "ogg", "opus", "wav", "flac"];
-/// Begleitordner, in denen keine Tabellen gesucht werden
+/// Companion folders that are not searched for tables
 const COMPANION: &[&str] =
     &["medias", "cache", "autosave", "altsound", "music", "pinmame", "pupvideos", "scripts", "serum", "user", "vni"];
 
@@ -53,14 +53,14 @@ pub fn is_audio(p: &Path) -> bool {
     AUDIO.contains(&ext(p).as_str())
 }
 
-/// Vorrang eines Formats: Video vor APNG vor Standbild. None: passt nicht zum Medientyp.
+/// Priority of a format: video before APNG before still. None: does not fit the media type.
 pub fn rank(p: &Path, audio_type: bool) -> Option<u8> {
     let e = ext(p);
     if audio_type {
         return is_audio(p).then_some(0);
     }
     if matches!(e.as_str(), "f4v" | "flv") {
-        // Alte Flash-Videos liegen oft noch neben der besseren mp4
+        // Old Flash videos often still lie next to the better mp4
         Some(3)
     } else if is_video(p) {
         Some(4)
@@ -95,7 +95,7 @@ fn find_media(files: &[PathBuf], stem: &str, folder: &str) -> BTreeMap<String, P
     best.into_iter().map(|(k, (_, p))| (k, p)).collect()
 }
 
-/// "Name (Hersteller 1990)" → (Name, Hersteller, 1990)
+/// "Name (Manufacturer 1990)" → (Name, Manufacturer, 1990)
 fn parse_name(stem: &str) -> (String, String, i32) {
     if let Some((name, rest)) = stem.rsplit_once('(')
         && let Some((inner, _)) = rest.split_once(')')
@@ -147,7 +147,7 @@ impl Table {
         Self::build(path, root, &list_files(&dir.join("medias")))
     }
 
-    /// Der Wurzelordner, aus dem dieser Tisch stammt
+    /// The root folder this table comes from
     pub fn root(&self) -> PathBuf {
         let depth = self.key.split('\\').count();
         self.path.ancestors().nth(depth).unwrap_or(&self.path).to_path_buf()
@@ -195,7 +195,7 @@ impl Table {
             t.version = [&x["Version"], &v["PinUP"]["Version"]].into_iter().map(text).find(|s| !s.is_empty()).unwrap_or_default();
             t.last_played = text(&x["LastRun"]).max(text(&u["LastRun"]));
         }
-        // "Name (Original 2026)" zählt auch, wenn die .info den Hersteller der Vorlage nennt
+        // "Name (Original 2026)" also counts if the .info names the manufacturer of the machine it is based on
         let original = TableType::of("", &parse_name(&t.stem).1, 0);
         t.kind = original.or_else(|| TableType::of(&kind, &t.manufacturer, t.year));
         t
@@ -205,14 +205,14 @@ impl Table {
         self.media.get(&ty.to_lowercase())
     }
 
-    /// Ändert ein Feld der .info. Alles Übrige in der Datei bleibt erhalten;
-    /// eine unlesbare Datei wird nicht angetastet.
+    /// Changes one field of the .info. Everything else in the file is kept;
+    /// an unreadable file is not touched.
     pub fn write_field(&mut self, section: &str, key: &str, value: Value) -> Result<(), String> {
         let path = self.info.clone().unwrap_or_else(|| self.path.with_file_name(format!("{}.info", self.stem)));
         let mut v = if path.exists() { read_info(&path)? } else { json!({}) };
-        let root = v.as_object_mut().ok_or("kein JSON-Objekt")?;
+        let root = v.as_object_mut().ok_or("not a JSON object")?;
         let sec = root.entry(section).or_insert_with(|| Value::Object(Map::new()));
-        sec.as_object_mut().ok_or("Abschnitt ist kein Objekt")?.insert(key.into(), value);
+        sec.as_object_mut().ok_or("section is not an object")?.insert(key.into(), value);
         let mut out = Vec::new();
         let fmt = serde_json::ser::PrettyFormatter::with_indent(b"\t");
         serde::Serialize::serialize(&v, &mut serde_json::Serializer::with_formatter(&mut out, fmt)).map_err(|e| e.to_string())?;
@@ -227,7 +227,7 @@ fn list_files(dir: &Path) -> Vec<PathBuf> {
     rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.path()).collect()
 }
 
-/// Durchsucht alle Wurzelordner rekursiv nach .vpx, .vpz und VPZ-Ordnern.
+/// Searches all root folders recursively for .vpx, .vpz and VPZ folders.
 pub fn scan(roots: &[String]) -> Vec<Table> {
     let mut out: Vec<Table> = vec![];
     for root in roots.iter().map(PathBuf::from) {
@@ -255,7 +255,7 @@ pub fn scan(roots: &[String]) -> Vec<Table> {
             }
         }
     }
-    // Überlappende Wurzelordner dürfen keinen Tisch doppelt liefern
+    // Overlapping root folders must not yield a table twice
     let mut seen = std::collections::HashSet::new();
     out.retain(|t| seen.insert(t.path.clone()));
     out
@@ -296,7 +296,7 @@ pub fn compare(a: &Table, b: &Table, sort: Sort, asc: bool, articles: bool) -> O
     o.then_with(|| sort_title(a, articles).cmp(&sort_title(b, articles))).then_with(|| a.path.cmp(&b.path))
 }
 
-/// Gruppe für den Sprung mit den Magna-Tasten.
+/// Group for jumping with the magna keys.
 pub fn group(t: &Table, sort: Sort, articles: bool) -> String {
     match sort {
         Sort::Title => match sort_title(t, articles).chars().next() {
@@ -310,7 +310,7 @@ pub fn group(t: &Table, sort: Sort, articles: bool) -> String {
     }
 }
 
-/// Loading-Video: eigene medias, dann Zusatzordner, dann das Ersatzvideo.
+/// Loading video: own medias, then extra folders, then the fallback video.
 pub fn loading_video(t: &Table, extra: &HashMap<String, PathBuf>, fallback: &str) -> Option<PathBuf> {
     if let Some(p) = t.media("loading").filter(|p| p.is_file()) {
         return Some(p.clone());
@@ -319,8 +319,8 @@ pub fn loading_video(t: &Table, extra: &HashMap<String, PathBuf>, fallback: &str
     hit.cloned().or_else(|| Some(PathBuf::from(fallback)).filter(|p| p.is_file()))
 }
 
-/// Verzeichnis der Zusatzordner: Name in Kleinbuchstaben → Datei.
-/// Es gilt auch der Dateiname ohne "(Loading)", wie bei PinUP Popper.
+/// Index of the extra folders: name in lower case → file.
+/// The file name without "(Loading)" also counts, as in PinUP Popper.
 pub fn index_loading(folders: &[String]) -> HashMap<String, PathBuf> {
     let mut map = HashMap::new();
     for f in folders.iter().flat_map(|d| list_files(Path::new(d))).filter(|p| is_video(p)) {
@@ -381,7 +381,7 @@ mod tests {
         let raw = std::fs::read_to_string(&info).unwrap();
         assert!(raw.contains("GameID") && raw.contains("RunCount"));
         assert!(Table::load(&v[0].path, &d).favorite);
-        // Eine kaputte Datei bleibt unverändert
+        // A broken file stays unchanged
         std::fs::write(&info, "{kaputt").unwrap();
         assert!(v[0].write_field("User", "Favorite", json!(0)).is_err());
         assert_eq!(std::fs::read_to_string(&info).unwrap(), "{kaputt");
