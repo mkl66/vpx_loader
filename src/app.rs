@@ -259,7 +259,7 @@ impl App {
 
     fn install_fonts(&mut self, ctx: &egui::Context) {
         let mut d = FontDefinitions::default();
-        let fallback = d.families[&FontFamily::Proportional].clone();
+        let fallback = fallback_fonts(&d);
         let mut add = |name: &str, path: &Path| {
             let mut list = fallback.clone();
             if let Ok(b) = std::fs::read(path) {
@@ -939,6 +939,14 @@ fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>) {
     (main, outputs)
 }
 
+/// Fonts for characters that the system or theme font lacks
+fn fallback_fonts(d: &FontDefinitions) -> Vec<String> {
+    let mut v = d.families[&FontFamily::Proportional].clone();
+    // The monospace fonts that come with egui also contain arrows
+    v.extend(d.families[&FontFamily::Monospace].iter().filter(|f| !d.families[&FontFamily::Proportional].contains(f)).cloned());
+    v
+}
+
 /// Fisher-Yates with xorshift
 fn shuffle<T>(v: &mut [T], seed: u64) {
     let mut s = seed | 1;
@@ -1037,6 +1045,20 @@ impl eframe::App for App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn symbols_without_system_font() {
+        use super::*;
+        // Many Linux fonts lack the arrows, so the fallback fonts alone have to cover every symbol of the interface
+        let mut d = FontDefinitions::default();
+        let list = fallback_fonts(&d);
+        d.families.insert(FontFamily::Proportional, list);
+        let ctx = egui::Context::default();
+        ctx.set_fonts(d);
+        let _ = ctx.run(Default::default(), |_| {});
+        let missing: String = "←→↑↓★☆●✔♫…–‹›·äöüß".chars().filter(|c| !ctx.fonts_mut(|f| f.has_glyph(&egui::FontId::proportional(16.0), *c))).collect();
+        assert_eq!(missing, "");
+    }
+
     #[test]
     fn shuffle_keeps_everything() {
         let mut v: Vec<u32> = (0..50).collect();
