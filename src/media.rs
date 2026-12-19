@@ -234,7 +234,8 @@ impl Video {
         }
         c.arg("-i").arg(path);
         c.args(["-an", "-sn", "-map", "0:v:0", "-vf"]);
-        c.arg(format!("fps=fps='min(source_fps,{max_fps})',{}", scale(max_dim)));
+        // Die Begrenzung als Option statt im Filter "fps", den ffmpeg 4.4 nicht mit einem Ausdruck versteht
+        c.arg(scale(max_dim)).arg("-fpsmax").arg(max_fps.to_string());
         c.args(["-pix_fmt", "rgba", "-c:v", "pam", "-f", "image2pipe", "pipe:1"]);
         let info = Arc::new(OnceLock::new());
         let i2 = info.clone();

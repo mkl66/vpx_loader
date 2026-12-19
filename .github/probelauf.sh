@@ -40,7 +40,12 @@ wait_for "Fenster liegt richtig" '[ "$(xdotool getwindowgeometry --shell "$win" 
 wait_for "Fenster hat die Tastatur" '[ "$(xdotool getactivewindow)" = "$win" ]'
 sleep 3
 import -window root start.png
-xdotool keydown Shift_R; sleep 0.2; xdotool keyup Shift_R
+sleep 0.7
+import -window root start2.png
+! cmp -s start.png start2.png || fail "Das Video steht still"
+echo "ok: Video läuft"
+# Als Tastencode, denn bei "Shift_R" drückt xdotool die linke Umschalttaste gleich mit
+xdotool keydown 62; sleep 0.2; xdotool keyup 62
 wait_for "Rechte Umschalttaste blättert" 'grep -q "\"last_table\".*Beta" cfg/config.json'
 import -window root geblaettert.png
 xdotool keydown Return; sleep 0.2; xdotool keyup Return

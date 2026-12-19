@@ -26,7 +26,7 @@ Darunter stehen die eigenen **Playlists**, in denen der Tisch vorkommt.
 Videos laufen mit bis zu 60 Bildern/s, unter Windows im Takt des Monitors. Liegen mehrere Dateien einer Art vor, gehen Videos vor Bildern
 und `mp4` vor `f4v`/`flv`.
 
-Für Videos und Ton wird [**ffmpeg**](https://ffmpeg.org/download.html) gebraucht (im PATH, neben dem Programm oder unter *Optionen* ausgewählt).
+Für Videos und Ton wird [**ffmpeg**](https://ffmpeg.org/download.html) gebraucht (im PATH, neben dem Programm oder unter *Optionen* ausgewählt), ab Version 4.4.
 
 Eigene Daten liegen in `%APPDATA%\vpx_loader`, unter Linux in `~/.config/vpx_loader`: `config.json` und `playlists.json`.
 
