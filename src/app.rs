@@ -718,6 +718,12 @@ impl App {
         if s.phase == Phase::Loading {
             // VPX often grabs the keyboard while loading, but the video still lies in front of it
             let vpx_front = win::is_foreground(s.child.id());
+            if vpx_front
+                && s.video.is_some()
+                && let Some(h) = win::own_window(TITLE)
+            {
+                win::keep_in_front(h);
+            }
             let down = |k: &[i32]| (vpx_front || win::we_are_foreground()) && k.iter().any(|k| win::key_down(*k));
             let skip = [0x0D, 0x20, 0x31];
             let skipped = s.keys_released && s.log.ready && (down(&skip) || acts.iter().any(|a| matches!(a, Act::Play | Act::Menu)));

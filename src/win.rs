@@ -92,6 +92,9 @@ pub fn set_topmost(h: HWND, on: bool) {
     restack(h, if on { HWND_TOPMOST } else { HWND_NOTOPMOST });
 }
 
+/// Topmost windows stay in front here, even if another program takes the focus
+pub fn keep_in_front(_: Win) {}
+
 pub fn place_behind(h: HWND, front: HWND) {
     restack(h, front);
 }

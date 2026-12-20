@@ -261,6 +261,16 @@ pub fn set_topmost(w: Win, on: bool) {
     }
 }
 
+/// A full-screen window with the focus lies above all others, even above those marked as topmost. So take the focus back.
+pub fn keep_in_front(w: Win) {
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    if last.is_none_or(|t| t.elapsed() > Duration::from_millis(150)) {
+        *last = Some(Instant::now());
+        focus(w);
+    }
+}
+
 pub fn place_behind(w: Win, front: Win) {
     if let Some(x) = x() {
         x.ask(w, x.atoms._NET_RESTACK_WINDOW, [2, front, u32::from(StackMode::BELOW), 0, 0]);
