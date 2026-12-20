@@ -121,8 +121,12 @@ impl X {
     }
 
     fn title(&self, w: Window) -> String {
-        let r = self.c.get_property(false, w, self.atoms._NET_WM_NAME, AtomEnum::ANY, 0, 1024).ok().and_then(|c| c.reply().ok());
-        r.map(|r| String::from_utf8_lossy(&r.value).into_owned()).unwrap_or_default()
+        let read = |name: Atom| {
+            let r = self.c.get_property(false, w, name, AtomEnum::ANY, 0, 1024).ok().and_then(|c| c.reply().ok())?;
+            (!r.value.is_empty()).then(|| String::from_utf8_lossy(&r.value).into_owned())
+        };
+        // Some programs only set the older title
+        read(self.atoms._NET_WM_NAME).or_else(|| read(AtomEnum::WM_NAME.into())).unwrap_or_default()
     }
 
     /// All program windows, the lowest first

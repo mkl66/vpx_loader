@@ -262,7 +262,9 @@ impl App {
             })
             .collect();
         if screens.is_empty() {
-            return Capture::Off;
+            let text = tr("Kein Fenster von VPX zum Aufnehmen gefunden", "Found no window of VPX to record").to_string();
+            self.capture_note = Some(text.clone());
+            return Capture::Done(text, Instant::now());
         }
         let (tx, probe_rx) = channel();
         std::thread::spawn(move || tx.send(probe(&ff)));

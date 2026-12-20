@@ -34,7 +34,7 @@ sleep 1
 ../target/release/vpx_loader --config-dir cfg --prefs prefs > loader.log 2>&1 & pid=$!
 trap 'kill $pid $wm $xvfb 2> /dev/null || true' EXIT
 
-fail() { echo "ERROR: $1"; import -window root error.png || true; cat loader.log cfg/config.json; xdotool search --onlyvisible --name . getwindowname %@ || true; exit 1; }
+fail() { echo "ERROR: $1"; import -window root error.png || true; cat loader.log cfg/config.json; xdotool search --onlyvisible --name . getwindowname %@ || true; xprop -id "$(xdotool getactivewindow)" | grep -E "^(_NET_)?WM_(NAME|PID|CLASS)" || true; exit 1; }
 wait_for() { for _ in $(seq 60); do if eval "$2"; then echo "ok: $1"; return; fi; sleep 0.25; done; fail "$1"; }
 
 wait_for "The window is there" 'xdotool search --onlyvisible --name "^VPX Loader$" > /dev/null'
