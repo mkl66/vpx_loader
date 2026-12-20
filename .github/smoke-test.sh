@@ -10,12 +10,15 @@ for n in "Alpha (Bally 1975)" "Beta (Stern 1980)" "Gamma (Original 2020)"; do
   : > "tables/$n/$n.vpx"
   ffmpeg -v error -f lavfi -i "testsrc2=s=540x960:d=2:r=30" -vf "hue=h=${#n}*9" -pix_fmt yuv420p "tables/$n/medias/(Playfield) $n.mp4" < /dev/null
 done
+# A loading video in a colour of its own
+ffmpeg -v error -f lavfi -i "color=c=magenta:s=540x960:d=2:r=30" -pix_fmt yuv420p "tables/Beta (Stern 1980)/medias/(Loading) Beta (Stern 1980).mp4" < /dev/null
 cat > vpx <<'V'
 #!/usr/bin/env bash
 # Reports in the log like VPX and shows a window
 echo "$@" > "$(dirname "$0")/arguments.txt"
-(sleep 2; echo '2026-01-01 00:00:00.000 INFO [1] [Player::Player@1] Startup done' >> "$(dirname "$0")/prefs/vpinball.log") &
-exec xterm -T Table -geometry 60x20+50+50 -e sleep 6
+(sleep 6; echo '2026-01-01 00:00:00.000 INFO [1] [Player::Player@1] Startup done' >> "$(dirname "$0")/prefs/vpinball.log") &
+# Full screen and with the focus, which window managers put above everything else
+exec xterm -fullscreen -T Table -e sleep 10
 V
 chmod +x vpx
 cat > cfg/config.json <<J
@@ -50,7 +53,14 @@ wait_for "The right shift key browses" 'grep -q "\"last_table\".*Beta" cfg/confi
 import -window root browsed.png
 xdotool keydown Return; sleep 0.2; xdotool keyup Return
 wait_for "VPX starts with the table" 'grep -q -- "-Play .*Beta (Stern 1980).vpx" arguments.txt 2> /dev/null'
+wait_for "The window of VPX is there" 'xdotool search --onlyvisible --name "^Table$" > /dev/null'
+sleep 2
+import -window root loading.png
+pixel() { import -window root -crop 1x1+370+500 -depth 8 txt:- | grep -oiE '#[0-9A-F]{6}' | head -n 1; }
+wait_for "The loading video lies in front of VPX" '[[ "$(pixel)" =~ ^#F[0-9A-F]0[0-9A-F]F[0-9A-F]$ ]]'
+! grep -q "Startup done" prefs/vpinball.log 2> /dev/null || fail "The check of the loading video came too late"
 wait_for "The loaded table comes to the front" '[ "$(xdotool getactivewindow getwindowname 2> /dev/null)" = Table ]'
 import -window root launched.png
+wait_for "VPX covers the loader" '[ "$(pixel)" = "#FFFFFF" ]'
 wait_for "Afterwards the loader is in front again" '[ "$(xdotool getactivewindow 2> /dev/null)" = "$win" ]'
 kill -0 $pid || fail "The program is no longer running"

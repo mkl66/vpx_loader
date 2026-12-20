@@ -40,7 +40,8 @@ fn parse_args(args: impl Iterator<Item = String>) -> Result<Args, String> {
         let mut value = || args.next().ok_or(format!("{a}: value missing"));
         match a.as_str() {
             "--config-dir" => out.config_dir = value()?.into(),
-            "--prefs" => out.prefs = Some(value()?.into()),
+            // VPX starts in its own folder, where a relative path would mean another place
+            "--prefs" => out.prefs = Some(std::path::absolute(value()?).map_err(|e| e.to_string())?),
             "--window" => {
                 let v: Vec<i32> = value()?.split(',').filter_map(|s| s.trim().parse().ok()).collect();
                 out.window = Some(v.try_into().map_err(|_| "--window needs X,Y,W,H")?);
