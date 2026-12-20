@@ -59,6 +59,12 @@ pub fn windows_of(pid: u32) -> Vec<(HWND, String)> {
     ctx.1
 }
 
+pub fn title(h: HWND) -> String {
+    let mut buf = [0u16; 256];
+    let n = unsafe { GetWindowTextW(h, buf.as_mut_ptr(), 256) }.max(0) as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
 /// Waits for the next refresh of the monitor. false: Windows gives no beat at the moment
 pub fn wait_for_refresh() -> bool {
     unsafe { DwmFlush() >= 0 }

@@ -177,6 +177,9 @@ impl App {
             self.draw_toast(ui.painter(), screen, u);
         });
         self.draw_outputs(ctx);
+        if fonts_ready {
+            self.draw_capture(ctx);
+        }
     }
 
     /// The loading video fills the playfield; a blurred copy fills the border.

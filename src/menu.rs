@@ -3,6 +3,7 @@
 use crate::app::App;
 use crate::config::{self, Filter, Fit, Sort, TableType, tr};
 use crate::input::{Act, Tree};
+use crate::capture::{KEYS, key_name};
 use crate::library::{self, loading_video};
 use crate::listmedia::{self, Medium};
 use crate::playlists::{FIXED, Active, Item};
@@ -58,6 +59,7 @@ pub enum Opt {
     AudioVolume,
     LaunchAudio,
     Language,
+    CaptureKey,
     Rating,
     ListSorted(u32),
 }
@@ -419,6 +421,7 @@ impl App {
                 v.push(row(tr("Lautstärke", "Volume"), format!("{} %", c.table_audio_volume), Cmd::Set(Opt::AudioVolume)));
                 v.push(row(tr("Startton des Tisches", "Launch audio"), on_off(c.launch_audio), Cmd::Set(Opt::LaunchAudio)));
                 v.push(row(tr("Sprache", "Language"), if c.german { "Deutsch" } else { "English" }, Cmd::Set(Opt::Language)));
+                v.push(row(tr("Taste für Aufnahmen im Spiel", "Key for recordings during the game"), key_name(c.capture_key), Cmd::Set(Opt::CaptureKey)));
                 // Paths: the value shows the target, Enter opens the selection
                 let missing = || tr("nicht gefunden", "not found").to_string();
                 let path = |p: &Option<PathBuf>| p.as_ref().map_or_else(missing, |p| p.to_string_lossy().into_owned());
@@ -960,6 +963,7 @@ impl App {
             Opt::Audio => self.cfg.table_audio ^= true,
             Opt::AudioVolume => self.cfg.table_audio_volume = step(self.cfg.table_audio_volume, d, 5, 0, 100),
             Opt::LaunchAudio => self.cfg.launch_audio ^= true,
+            Opt::CaptureKey => self.cfg.capture_key = cycle(&KEYS, &self.cfg.capture_key, d).unwrap_or(0),
             Opt::Language => {
                 self.cfg.german ^= true;
                 config::set_german(self.cfg.german);

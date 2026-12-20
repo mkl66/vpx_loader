@@ -26,6 +26,7 @@ Videos laufen mit bis zu 60 Bildern/s, unter Windows im Takt des Monitors. Liege
 und `mp4` vor `f4v`/`flv`.
 
 Für Videos und Ton wird [**ffmpeg**](https://ffmpeg.org/download.html) gebraucht (im PATH, neben dem Programm oder unter *Optionen* ausgewählt), ab Version 4.4.
+Aufnahmen im Spiel brauchen unter Windows Version 8.1.
 
 Eigene Daten liegen in `%APPDATA%\vpx_loader`, unter Linux in `~/.config/vpx_loader`: `config.json` und `playlists.json`.
 
@@ -52,6 +53,7 @@ Eine eigene Tastaturbelegung in VPX kommt zu den festen Tasten hinzu.
 | **Bild auf/ab**, Pfeile quer zum Rad | **zur vorigen/nächsten Playlist** |
 | F | Favorit an/aus |
 | Esc | eine Ebene zurück, auf der obersten Ebene beenden |
+| **F10** im Spiel | **Medien aufnehmen**, beendet eine laufende Aufnahme |
 
 Maus, Touch und Gamepad gehen auch.
 
@@ -120,9 +122,21 @@ Quer aufgenommene Videos werden im Hochkant-Fenster gedreht. Gesucht wird in die
 Ohne Video erscheint der Ladebildschirm von VPX. Esc bricht den Start ab. Mit *Mindestdauer* läuft das Video länger,
 als VPX lädt; der fertige Tisch ist dann schon zu hören, und Enter überspringt den Rest.
 
+## Medien aufnehmen
+
+F10 öffnet ein kleines Fenster vor dem laufenden Tisch. Zur Wahl stehen die Screens, die VPX in eigenen Fenstern zeigt
+(Playfield, Backglass, ScoreView, Topper), Video oder Standbild und die Länge. Das Spiel läuft dabei weiter.
+
+- Die Dateien kommen in den Ordner `medias` des Tisches, zum Beispiel `(Playfield) <Tischdatei>.mp4`, in der Größe des
+  Fensters und mit 60 Bildern/s, ohne Ton.
+- Vorhandene Dateien werden erst nach einem zweiten Enter ersetzt und landen im Papierkorb.
+- F10 beendet vorzeitig. Wird der Tisch geschlossen, bleibt die Aufnahme bis dahin erhalten.
+- Unter Windows ist die Anzeige der Restzeit vor dem Tisch nicht in der Aufnahme.
+- Auch VPX reagiert auf F10: Es schaltet den 3D-Modus um und zeichnet den Tisch kurz neu. Unter *Menü › Optionen* gibt es dafür F4 bis F9.
+
 ## Nicht enthalten
 
-VR, Medienaufnahme, Engine- und Plugin-Einstellungen gibt es nur in VPX selbst.
+VR, die Medienaufnahme von VPX im Demo-Modus, Engine- und Plugin-Einstellungen gibt es nur in VPX selbst.
 
 ## Bauen
 

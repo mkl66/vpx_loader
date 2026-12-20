@@ -226,6 +226,11 @@ impl Input {
         out
     }
 
+    /// Is any of the mapped keys down?
+    pub fn any_down(&self) -> bool {
+        self.keys.iter().any(|k| win::key_down(k.0))
+    }
+
     /// Drops pressed keys, for example after a text input.
     pub fn reset(&mut self) {
         self.focused = false;

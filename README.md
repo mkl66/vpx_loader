@@ -27,7 +27,7 @@ Videos run at up to 60 fps, on Windows in step with the monitor. If there are se
 pictures and `mp4` before `f4v`/`flv`.
 
 Videos and sound need [**ffmpeg**](https://ffmpeg.org/download.html) 4.4 or newer (in the PATH, next to the program or
-selected in *Options*).
+selected in *Options*). Recording during the game needs version 8.1 on Windows.
 
 Your own data is in `%APPDATA%\vpx_loader`, on Linux in `~/.config/vpx_loader`: `config.json` and `playlists.json`.
 
@@ -54,6 +54,7 @@ Your own key mapping in VPX is added to the fixed keys.
 | **Page up/down**, arrows across the wheel | **to the previous/next playlist** |
 | F | favorite on/off |
 | Esc | one level back, quits on the top level |
+| **F10** during the game | **capture media**, stops a running capture |
 
 Mouse, touch and gamepad work too.
 
@@ -124,9 +125,21 @@ are rotated in a portrait window. The program looks for the video in this order:
 Without a video, the loading screen of VPX appears. Esc cancels the launch. With *Minimum time*, the video runs longer than VPX
 needs for loading; the finished table can then already be heard, and Enter skips the rest.
 
+## Capturing media
+
+F10 opens a small window in front of the running table. It offers the screens that VPX shows in windows of their own (playfield,
+backglass, score view, topper), a video or a still image, and the length. The game keeps running meanwhile.
+
+- The files go into the `medias` folder of the table, for example `(Playfield) <table file>.mp4`, in the size of the window and
+  with 60 fps, without sound.
+- Existing files are only replaced after a second Enter and go to the recycle bin.
+- F10 stops early. If the table is closed, the recording up to then is kept.
+- On Windows, the display of the remaining time in front of the table is not in the recording.
+- VPX also reacts to F10 itself: it switches the 3D mode and briefly redraws the table. *Menu › Options* offers F4 to F9 instead.
+
 ## Not included
 
-VR, media capture, engine and plugin settings are only available in VPX itself.
+VR, VPX's own media capture in attract mode, engine and plugin settings are only available in VPX itself.
 
 ## Building
 

@@ -2,6 +2,7 @@
 
 use crate::Args;
 use crate::audio::{Audio, Sound};
+use crate::capture::Capture;
 use crate::config::{self, Config, Ini, tr};
 use crate::details::DetailCache;
 use crate::input::{Act, Input};
@@ -80,6 +81,11 @@ pub struct App {
     audio: Audio,
     input: Input,
     pub session: Option<Session>,
+    pub capture: Capture,
+    /// The capture key is down, and it has been pressed since the last look
+    pub capture_key: (bool, bool),
+    /// Result of a recording, shown again after the game
+    pub capture_note: Option<String>,
     scan_rx: Option<Receiver<Scan>>,
     watch_rx: Option<Receiver<()>>,
     _watcher: Option<notify::RecommendedWatcher>,
@@ -97,7 +103,7 @@ pub struct App {
 
     pub menu: Option<Menu>,
     pub toast: Option<(String, Instant)>,
-    main_rect: [i32; 4],
+    pub main_rect: [i32; 4],
     main_placed: bool,
     pub outputs: Vec<Output>,
 }
@@ -150,6 +156,9 @@ impl App {
             families: HashSet::new(),
             fonts_from: 0,
             session: None,
+            capture: Capture::Off,
+            capture_key: (false, false),
+            capture_note: None,
             scan_rx: None,
             watch_rx: None,
             _watcher: None,
@@ -797,6 +806,9 @@ impl App {
             let c = code.map_or("?".into(), |c| c.to_string());
             self.toast(format!("{} ({c})", tr("VPX wurde beendet, bevor der Tisch geladen war", "VPX quit before the table was loaded")));
         }
+        if let Some(n) = self.capture_note.take() {
+            self.toast(n);
+        }
         self.oneshots.clear();
         self.last_input = Instant::now();
         self.sel_since = Instant::now();
@@ -922,6 +934,10 @@ impl App {
         }
     }
 
+    pub fn any_key_down(&self) -> bool {
+        self.input.any_down() || win::key_down(self.cfg.capture_key)
+    }
+
     pub fn discard_input(&mut self) {
         self.input.reset();
     }
@@ -1006,6 +1022,8 @@ impl eframe::App for App {
         let was_jukebox = self.jukebox;
         self.tick_jukebox(!acts.is_empty() || mouse || typing);
         self.tick_session(&acts);
+        self.watch_capture_key();
+        self.tick_capture(&acts);
         if self.session.is_none() && !was_jukebox {
             for a in acts {
                 self.handle(ctx, a);
@@ -1029,13 +1047,15 @@ impl eframe::App for App {
         self.draw(ctx, was_jukebox || !self.main_placed);
         self.media.end_frame(ctx);
 
-        let playing = self.session.as_ref().is_some_and(|s| s.phase == Phase::Playing);
+        let playing = self.session.as_ref().is_some_and(|s| s.phase == Phase::Playing) && !self.capture_popup();
         // The frontend should cost nothing during the game
         // Otherwise draw in step with the monitor, so that every video frame stays equally long. Without that beat (screen off)
         // the pause slows things down, because several windows trigger each other into drawing without limit.
         if playing || !win::wait_for_refresh() || self.last_frame.elapsed() < Duration::from_millis(2) {
             let pause = Duration::from_millis(if playing { 150 } else { 8 });
-            std::thread::sleep(pause.saturating_sub(self.last_frame.elapsed()));
+            while self.last_frame.elapsed() < pause && !self.watch_capture_key() {
+                std::thread::sleep(pause.saturating_sub(self.last_frame.elapsed()).min(Duration::from_millis(10)));
+            }
         }
         ctx.request_repaint();
     }
@@ -1045,6 +1065,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.finish_capture();
         self.save_config();
     }
 }

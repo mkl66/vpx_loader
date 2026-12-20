@@ -72,7 +72,7 @@ pub fn rank(p: &Path, audio_type: bool) -> Option<u8> {
 }
 
 /// "(Wheel) Name.png" → ("wheel", "name")
-fn split_media(p: &Path) -> Option<(String, String)> {
+pub fn split_media(p: &Path) -> Option<(String, String)> {
     let (ty, name) = p.file_stem()?.to_str()?.strip_prefix('(')?.split_once(')')?;
     let ty = ty.trim().to_lowercase();
     (!ty.is_empty()).then(|| (ty, name.trim().to_lowercase()))

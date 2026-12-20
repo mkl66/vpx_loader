@@ -228,6 +228,10 @@ pub fn windows_of(pid: u32) -> Vec<(Win, String)> {
     x.clients().into_iter().rev().filter(|w| x.pid(*w) == pid).map(|w| (w, kind(w).to_string())).collect()
 }
 
+pub fn title(w: Win) -> String {
+    x().map(|x| x.title(w)).unwrap_or_default()
+}
+
 /// X11 gives no common beat; the pause in app.rs then slows things down
 pub fn wait_for_refresh() -> bool {
     false

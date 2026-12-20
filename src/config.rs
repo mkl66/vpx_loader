@@ -113,6 +113,13 @@ pub struct Config {
     pub loading_fallback: String,
     /// More folders with loading videos, for example from PinUP Popper
     pub loading_folders: Vec<String>,
+    /// Key that opens the capture window during the game; 0: none
+    pub capture_key: i32,
+    pub capture_screens: Vec<String>,
+    /// false: still image
+    pub capture_video: bool,
+    /// 0: until the key is pressed
+    pub capture_secs: u32,
 }
 
 impl Default for Config {
@@ -145,6 +152,10 @@ impl Default for Config {
             loading_min_secs: 0,
             loading_fallback: String::new(),
             loading_folders: vec![],
+            capture_key: 0x79,
+            capture_screens: vec!["Playfield".into()],
+            capture_video: true,
+            capture_secs: 20,
         }
     }
 }

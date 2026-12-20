@@ -18,11 +18,11 @@ cat > vpx <<'V'
 echo "$@" > "$(dirname "$0")/arguments.txt"
 (sleep 6; echo '2026-01-01 00:00:00.000 INFO [1] [Player::Player@1] Startup done' >> "$(dirname "$0")/prefs/vpinball.log") &
 # Full screen and with the focus, which window managers put above everything else
-exec xterm -fullscreen -T Table -e sleep 10
+exec xterm -fullscreen -T "Visual Pinball Player" -e sleep 25
 V
 chmod +x vpx
 cat > cfg/config.json <<J
-{"german": false, "vpx_exe": "$here/vpx", "table_folders": ["$here/tables"], "last_table": "$here/tables/Alpha (Bally 1975)/Alpha (Bally 1975).vpx", "last_playlist": "All"}
+{"german": false, "vpx_exe": "$here/vpx", "table_folders": ["$here/tables"], "last_table": "$here/tables/Alpha (Bally 1975)/Alpha (Bally 1975).vpx", "last_playlist": "All", "capture_secs": 5}
 J
 printf '[Player]\nPlayfieldWndX = 100\nPlayfieldWndY = 20\nPlayfieldWidth = 540\nPlayfieldHeight = 960\n' > prefs/VPinballX.ini
 
@@ -53,14 +53,26 @@ wait_for "The right shift key browses" 'grep -q "\"last_table\".*Beta" cfg/confi
 import -window root browsed.png
 xdotool keydown Return; sleep 0.2; xdotool keyup Return
 wait_for "VPX starts with the table" 'grep -q -- "-Play .*Beta (Stern 1980).vpx" arguments.txt 2> /dev/null'
-wait_for "The window of VPX is there" 'xdotool search --onlyvisible --name "^Table$" > /dev/null'
+wait_for "The window of VPX is there" 'xdotool search --onlyvisible --name "^Visual Pinball Player$" > /dev/null'
 sleep 2
 import -window root loading.png
 pixel() { import -window root -crop 1x1+370+500 -depth 8 txt:- | grep -oiE '#[0-9A-F]{6}' | head -n 1; }
 wait_for "The loading video lies in front of VPX" '[[ "$(pixel)" =~ ^#F[0-9A-F]0[0-9A-F]F[0-9A-F]$ ]]'
 ! grep -q "Startup done" prefs/vpinball.log 2> /dev/null || fail "The check of the loading video came too late"
-wait_for "The loaded table comes to the front" '[ "$(xdotool getactivewindow getwindowname 2> /dev/null)" = Table ]'
+wait_for "The loaded table comes to the front" '[ "$(xdotool getactivewindow getwindowname 2> /dev/null)" = "Visual Pinball Player" ]'
 import -window root launched.png
 wait_for "VPX covers the loader" '[ "$(pixel)" = "#FFFFFF" ]'
+# Record the playfield with F10
+media="tables/Beta (Stern 1980)/medias"
+rm "$media/(Playfield) Beta (Stern 1980).mp4"
+xdotool keydown F10; sleep 0.2; xdotool keyup F10
+wait_for "F10 opens the capture window" '[ "$(xdotool getactivewindow getwindowname 2> /dev/null)" = "VPX Loader Capture" ]'
+sleep 3
+import -window root capture.png
+xdotool keydown Return; sleep 0.2; xdotool keyup Return
+wait_for "The recording is in the media folder" '[ -s "$media/(Playfield) Beta (Stern 1980).mp4" ]'
+ffprobe -v error -show_entries stream=width,height,duration -of csv=p=0 "$media/(Playfield) Beta (Stern 1980).mp4"
+ffmpeg -v error -i "$media/(Playfield) Beta (Stern 1980).mp4" -frames:v 1 recorded.png < /dev/null
+wait_for "VPX has the keyboard again" '[ "$(xdotool getactivewindow getwindowname 2> /dev/null)" = "Visual Pinball Player" ]'
 wait_for "Afterwards the loader is in front again" '[ "$(xdotool getactivewindow 2> /dev/null)" = "$win" ]'
 kill -0 $pid || fail "The program is no longer running"
