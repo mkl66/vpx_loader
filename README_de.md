@@ -145,8 +145,8 @@ cargo build --release
 cargo test
 ```
 
-Unter Linux braucht das die Pakete `libasound2-dev`, `libudev-dev` und `pkg-config`. GitHub baut beide Fassungen bei jedem
-Push auf `main`; ein Tag wie `v1.0.0` veröffentlicht sie als Release.
+Unter Linux braucht das die Pakete `libasound2-dev`, `libudev-dev` und `pkg-config`. GitHub baut beide Fassungen nur
+für ein Versions-Tag wie `v1.0.0` und veröffentlicht sie als Release.
 
 `vpx_loader.exe --config-dir ORDNER --prefs ORDNER --window X,Y,B,H` hilft beim Testen mit getrennten Einstellungen.
 

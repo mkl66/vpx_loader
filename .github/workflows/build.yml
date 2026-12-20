@@ -1,5 +1,5 @@
-# Builds VPX Loader for Windows and Linux: at every push to main, for pull requests and by hand. The finished packages
-# are then attached to the run as artifacts.
+# Builds VPX Loader for Windows and Linux: only for a version tag, or when started by hand.
+# The finished packages are then attached to the run as artifacts.
 #
 # A release: set the version in Cargo.toml, then push an annotated tag. Its message becomes the text of the release.
 #     git tag -a v1.0.0 -m "..."   then   git push origin v1.0.0
@@ -7,9 +7,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
-  pull_request:
+    tags: ['v[0-9]*']
   workflow_dispatch:
 
 permissions:
