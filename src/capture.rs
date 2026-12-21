@@ -6,6 +6,7 @@ use crate::input::Act;
 use crate::launcher::Phase;
 use crate::library::{rank, split_media};
 use crate::media::ffmpeg_command;
+use crate::rotate;
 use crate::view::{ACCENT, font};
 use crate::win::{self, Win};
 use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Rect, Sense, Stroke, pos2, vec2};
@@ -417,18 +418,26 @@ impl App {
             _ => return,
         };
         let mut capture = std::mem::take(&mut self.capture);
+        // Laid out on the turned playfield screen like everything else, then turned onto it
+        let turns = self.turns();
         let [x, y, w, h] = self.main_rect;
-        let px = (w as f32 * if active { 0.7 } else { 0.42 }).clamp(300.0, 1000.0).min(w as f32);
-        let hh = (px / COLS * lines) as i32;
-        let rect = [x + (w - px as i32) / 2, if active { y + (h - hh) / 2 } else { y + h / 60 }, px as i32, hh];
+        let l = rotate::logical(vec2(w as f32, h as f32), turns);
+        let px = (l.x * if active { 0.7 } else { 0.42 }).clamp(300.0, 1000.0).min(l.x);
+        let hh = px / COLS * lines;
+        let top = if active { (l.y - hh) / 2.0 } else { l.y / 60.0 };
+        let r = rotate::rect_to_screen(Rect::from_min_size(pos2((l.x - px) / 2.0, top), vec2(px, hh)), vec2(w as f32, h as f32), turns);
+        let rect = [x + r.min.x as i32, y + r.min.y as i32, r.width() as i32, r.height() as i32];
         let vb = egui::ViewportBuilder::default().with_title(TITLE).with_decorations(false).with_taskbar(false).with_always_on_top().with_active(active);
         let (mut clicked, mut close) = (None, false);
         ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(TITLE), vb, |ctx, _| {
             close = ctx.input(|i| i.viewport().close_requested());
-            egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_rgb(18, 18, 22))).show(ctx, |ui| {
-                let r = ui.max_rect();
+            let screen = ctx.content_rect();
+            let r = Rect::from_min_size(screen.min, rotate::logical(screen.size(), turns));
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
+                ui.set_clip_rect(r);
                 let u = r.width() / COLS;
                 let paint = ui.painter().clone();
+                paint.rect_filled(r, 0.0, Color32::from_rgb(18, 18, 22));
                 paint.rect_stroke(r, 0.0, Stroke::new(2.0 * u, ACCENT), egui::StrokeKind::Inside);
                 match &capture {
                     Capture::Popup(p) => clicked = self.draw_popup(ui, p, r, u),
@@ -449,6 +458,7 @@ impl App {
                     Capture::Off => {}
                 }
             });
+            rotate::shapes(ctx, r, turns);
         });
         let own = win::own_window(TITLE);
         match &mut capture {
@@ -463,7 +473,8 @@ impl App {
                 if close {
                     p.leave = Some(false);
                 }
-                if let Some(i) = clicked.filter(|_| p.leave.is_none()) {
+                // The mouse only fits an unturned window
+                if let Some(i) = clicked.filter(|_| p.leave.is_none() && turns == 0) {
                     p.armed &= p.sel == i;
                     p.sel = i;
                     self.change_capture(p, 0);

@@ -672,14 +672,14 @@ impl App {
         let table = self.shown();
         let main = ctx.content_rect();
         for i in 0..self.outputs.len() {
-            let (title, kind) = (self.outputs[i].title.clone(), self.outputs[i].media);
+            let (title, kind, turns) = (self.outputs[i].title.clone(), self.outputs[i].media, self.outputs[i].turns);
             let file = table.as_ref().filter(|_| !playing).and_then(|t| t.media(kind)).cloned();
             let layers = self.faded(ctx, title.clone(), file, main);
             let vb = egui::ViewportBuilder::default().with_title(&title).with_decorations(false).with_taskbar(false).with_active(false);
             let close = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(&title), vb, |ctx, _| {
                 egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::BLACK)).show(ctx, |ui| {
                     for (t, alpha) in &layers {
-                        draw_media(ui.painter(), t, ui.max_rect(), Fit::Contain, Some(0.0), false, *alpha);
+                        draw_media(ui.painter(), t, ui.max_rect(), Fit::Contain, Some(turns as f32 * 90.0), false, *alpha);
                     }
                 });
                 ctx.input(|i| i.viewport().close_requested())

@@ -29,6 +29,8 @@ pub struct Output {
     pub media: &'static str,
     pub rect: [i32; 4],
     pub placed: bool,
+    /// Clockwise quarter turns of the content
+    pub turns: u8,
 }
 
 /// Rest of the wheel before the music of the table starts. ffmpeg then takes about 0.1 s more, half a second in all.
@@ -934,6 +936,11 @@ impl App {
         }
     }
 
+    /// Clockwise quarter turns of the playfield screen, as VPX shows its own interface there
+    pub fn turns(&self) -> u8 {
+        crate::rotate::playfield_turns(&self.ini, [self.main_rect[2], self.main_rect[3]])
+    }
+
     pub fn any_key_down(&self) -> bool {
         self.input.any_down() || win::key_down(self.cfg.capture_key)
     }
@@ -954,7 +961,7 @@ fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>) {
             if ini.num(name, &format!("{name}Output"), 0.0) == 1.0
                 && let Some(rect) = ini.window(name, name)
             {
-                outputs.push(Output { title: format!("{TITLE} {name}"), media: name, rect, placed: false });
+                outputs.push(Output { title: format!("{TITLE} {name}"), media: name, rect, placed: false, turns: crate::rotate::output_turns(ini, name) });
             }
         }
     }
@@ -1045,6 +1052,7 @@ impl eframe::App for App {
             self.reload_theme(ctx);
         }
         self.draw(ctx, was_jukebox || !self.main_placed);
+        crate::rotate::shapes(ctx, ctx.content_rect(), self.turns());
         self.media.end_frame(ctx);
 
         let playing = self.session.as_ref().is_some_and(|s| s.phase == Phase::Playing) && !self.capture_popup();
@@ -1058,6 +1066,13 @@ impl eframe::App for App {
             }
         }
         ctx.request_repaint();
+    }
+
+    fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+        // Only the playfield window lies on the turned screen; the other windows turn their pictures themselves
+        if raw.viewport_id == egui::ViewportId::ROOT {
+            crate::rotate::input(raw, self.turns());
+        }
     }
 
     fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {

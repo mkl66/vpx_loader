@@ -12,6 +12,7 @@ mod listmedia;
 mod media;
 mod menu;
 mod playlists;
+mod rotate;
 mod theme;
 mod view;
 #[cfg(windows)]
