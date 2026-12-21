@@ -218,6 +218,11 @@ pub fn we_are_foreground() -> bool {
     is_foreground(std::process::id())
 }
 
+/// Has this window the keyboard?
+pub fn is_front(w: Win) -> bool {
+    x().is_some_and(|x| x.active() == w)
+}
+
 pub fn is_foreground(pid: u32) -> bool {
     x().is_some_and(|x| match x.active() {
         0 | 1 => false,
@@ -248,6 +253,15 @@ pub fn own_window(title: &str) -> Option<Win> {
 
 /// Sets position and size in pixels. Returns true if the window is in place or the window manager does not play along.
 pub fn place(w: Win, r: [i32; 4]) -> bool {
+    place_as(w, r, true)
+}
+
+/// Like `place`, but never as a full-screen window: those lie above all normal windows, a backdrop must not
+pub fn place_plain(w: Win, r: [i32; 4]) -> bool {
+    place_as(w, r, false)
+}
+
+fn place_as(w: Win, r: [i32; 4], full: bool) -> bool {
     let Some(x) = x() else { return true };
     if x.rect(w) == Some(r) {
         return true;
@@ -256,7 +270,7 @@ pub fn place(w: Win, r: [i32; 4]) -> bool {
         return true;
     }
     x.configure(w, &ConfigureWindowAux::new().x(r[0]).y(r[1]).width(r[2].max(1) as u32).height(r[3].max(1) as u32));
-    if x.monitors().iter().any(|m| m.1 == r) {
+    if full && x.monitors().iter().any(|m| m.1 == r) {
         // Above panels and docks
         x.ask(w, x.atoms._NET_WM_STATE, [1, x.atoms._NET_WM_STATE_FULLSCREEN, 0, 1, 0]);
     }
@@ -303,6 +317,27 @@ pub fn focus(w: Win) {
         let _ = x.c.flush();
     }
 }
+
+/// Position and size of the screen at a point, or of the primary one
+pub fn monitor_rect(px: i32, py: i32) -> [i32; 4] {
+    let all = x().map(X::monitors).unwrap_or_default();
+    let hit = all.iter().find(|(_, [x, y, w, h])| (*x..x + w).contains(&px) && (*y..y + h).contains(&py));
+    hit.or_else(|| all.iter().find(|m| m.0)).or(all.first()).map_or([0, 0, 1920, 1080], |m| m.1)
+}
+
+/// The given windows from front to back, as far as the window manager reports the order
+pub fn z_order(ws: &[Win]) -> Vec<Win> {
+    let Some(x) = x() else { return vec![] };
+    let mut v: Vec<Win> = x.values(x.root, x.atoms._NET_CLIENT_LIST_STACKING, AtomEnum::WINDOW).into_iter().filter(|w| ws.contains(w)).collect();
+    v.reverse();
+    v
+}
+
+pub fn is_topmost(w: Win) -> bool {
+    x().is_some_and(|x| x.values(w, x.atoms._NET_WM_STATE, AtomEnum::ATOM).contains(&x.atoms._NET_WM_STATE_ABOVE))
+}
+
+pub fn no_activate(_: Win) {}
 
 pub fn monitor_size(px: i32, py: i32) -> (i32, i32) {
     let all = x().map(X::monitors).unwrap_or_default();

@@ -11,7 +11,8 @@ Frontend for Visual Pinball X 10.9, built like the embedded frontend, plus **pla
 Download the package for Windows or Linux from the [release page](https://github.com/mkl66/vpx_loader/releases), unpack it
 into a folder of its own and start `vpx_loader`. At the first start, the program takes over the tables folders, theme,
 sorting, jukebox and sound settings from `VPinballX.ini`. It reads the window positions and the key mapping from there at
-every start. VPX Loader itself never changes that file.
+every start. VPX Loader itself never changes that file. In cabinet mode, the screens of its windows are black around them,
+so that no desktop shows through, for example below the backglass.
 
 The menu is available in English and German (*Menu › Options › Language*). The first start uses the language of the system.
 
@@ -135,6 +136,8 @@ backglass, score view, topper), a video or a still image, and the length. The ga
 - Existing files are only replaced after a second Enter and go to the recycle bin.
 - F10 stops early. If the table is closed, the recording up to then is kept.
 - On Windows, the display of the remaining time in front of the table is not in the recording.
+- On a screen with HDR, the recording is converted so that the SDR white of Windows becomes white, as on a screen without HDR.
+  It is then at most as large as 1920 × 1080 (a 4K playfield is recorded at 1920 × 1080), otherwise 60 fps would not keep up.
 - VPX also reacts to F10 itself: it switches the 3D mode and briefly redraws the table. *Menu › Options* offers F4 to F9 instead.
 
 ## Not included

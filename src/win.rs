@@ -2,10 +2,13 @@
 
 use raw_window_handle::{DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, Win32WindowHandle, WindowHandle};
 use std::path::{Path, PathBuf};
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
+use windows_sys::Win32::Devices::Display::*;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
 use windows_sys::Win32::Graphics::Dwm::DwmFlush;
 use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Registry::*;
 use windows_sys::Win32::System::Threading::{AttachThreadInput, BELOW_NORMAL_PRIORITY_CLASS, CREATE_NO_WINDOW, GetCurrentThreadId};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
@@ -36,6 +39,11 @@ fn pid_of(h: HWND) -> u32 {
 /// Does a window of this program have the focus?
 pub fn we_are_foreground() -> bool {
     is_foreground(std::process::id())
+}
+
+/// Has this window the keyboard?
+pub fn is_front(h: HWND) -> bool {
+    unsafe { GetForegroundWindow() == h }
 }
 
 pub fn is_foreground(pid: u32) -> bool {
@@ -117,6 +125,104 @@ fn grow([x, y, w, h]: [i32; 4], free: [bool; 4]) -> [i32; 4] {
         Some(3) => [x - 1, y, w + 1, h],
         _ => [x, y, w, h],
     }
+}
+
+/// Position and size of the screen at a point, or of the nearest one
+pub fn monitor_rect(x: i32, y: i32) -> [i32; 4] {
+    unsafe {
+        let m = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
+        let mut i: MONITORINFO = std::mem::zeroed();
+        i.cbSize = size_of::<MONITORINFO>() as u32;
+        GetMonitorInfoW(m, &mut i);
+        let r = i.rcMonitor;
+        [r.left, r.top, r.right - r.left, r.bottom - r.top]
+    }
+}
+
+/// The given windows from front to back
+pub fn z_order(ws: &[HWND]) -> Vec<HWND> {
+    let mut out = vec![];
+    let mut h = unsafe { GetTopWindow(std::ptr::null_mut()) };
+    while !h.is_null() && out.len() < ws.len() {
+        if ws.contains(&h) {
+            out.push(h);
+        }
+        h = unsafe { GetWindow(h, GW_HWNDNEXT) };
+    }
+    out
+}
+
+pub fn is_topmost(h: HWND) -> bool {
+    unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 }
+}
+
+/// A click does not bring the window to the front
+pub fn no_activate(h: HWND) {
+    unsafe {
+        let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
+        SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE as isize);
+    }
+}
+
+/// Size of the inner area in pixels
+pub fn client_size(h: HWND) -> Option<[i32; 2]> {
+    let mut r: RECT = unsafe { std::mem::zeroed() };
+    (unsafe { GetClientRect(h, &mut r) } != 0 && r.right > 0 && r.bottom > 0).then_some([r.right, r.bottom])
+}
+
+/// The SDR white of the monitor the window is on, if it shows HDR; 1000 stands for 80 nits, the white of an 8-bit capture.
+pub fn hdr_white(h: HWND) -> Option<u32> {
+    fn header(kind: DISPLAYCONFIG_DEVICE_INFO_TYPE, size: usize, adapter: LUID, id: u32) -> DISPLAYCONFIG_DEVICE_INFO_HEADER {
+        DISPLAYCONFIG_DEVICE_INFO_HEADER { r#type: kind, size: size as u32, adapterId: adapter, id }
+    }
+    unsafe {
+        let mut mi: MONITORINFOEXW = std::mem::zeroed();
+        mi.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        if GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi as *mut MONITORINFOEXW as *mut MONITORINFO) == 0 {
+            return None;
+        }
+        let (mut np, mut nm) = (0u32, 0u32);
+        if GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &mut np, &mut nm) != 0 {
+            return None;
+        }
+        let mut paths = vec![std::mem::zeroed::<DISPLAYCONFIG_PATH_INFO>(); np as usize];
+        let mut modes = vec![std::mem::zeroed::<DISPLAYCONFIG_MODE_INFO>(); nm as usize];
+        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), std::ptr::null_mut()) != 0 {
+            return None;
+        }
+        for p in &paths[..np as usize] {
+            let mut name: DISPLAYCONFIG_SOURCE_DEVICE_NAME = std::mem::zeroed();
+            name.header = header(DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, size_of_val(&name), p.sourceInfo.adapterId, p.sourceInfo.id);
+            if DisplayConfigGetDeviceInfo(&mut name.header) != 0 || name.viewGdiDeviceName != mi.szDevice {
+                continue;
+            }
+            let (adapter, id) = (p.targetInfo.adapterId, p.targetInfo.id);
+            let mut color: DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO = std::mem::zeroed();
+            color.header = header(DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, size_of_val(&color), adapter, id);
+            // Bit 1: advanced colour (HDR) is switched on
+            if DisplayConfigGetDeviceInfo(&mut color.header) != 0 || color.Anonymous.value & 2 == 0 {
+                return None;
+            }
+            let mut white: DISPLAYCONFIG_SDR_WHITE_LEVEL = std::mem::zeroed();
+            white.header = header(DISPLAYCONFIG_DEVICE_INFO_GET_SDR_WHITE_LEVEL, size_of_val(&white), adapter, id);
+            return (DisplayConfigGetDeviceInfo(&mut white.header) == 0 && white.SDRWhiteLevel >= 1000).then_some(white.SDRWhiteLevel);
+        }
+        None
+    }
+}
+
+/// A pipe with a large buffer (reading end, writing end): raw pictures need a lot of throughput
+pub fn big_pipe() -> Option<(OwnedHandle, OwnedHandle)> {
+    let (mut r, mut w) = (std::ptr::null_mut(), std::ptr::null_mut());
+    if unsafe { CreatePipe(&mut r, &mut w, std::ptr::null(), 64 << 20) } == 0 {
+        return None;
+    }
+    unsafe { Some((OwnedHandle::from_raw_handle(r), OwnedHandle::from_raw_handle(w))) }
+}
+
+/// Same as `place` on Windows
+pub fn place_plain(h: HWND, r: [i32; 4]) -> bool {
+    place(h, r)
 }
 
 /// Sets position and size in pixels. Returns true if the window is already in place.

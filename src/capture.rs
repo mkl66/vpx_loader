@@ -12,7 +12,7 @@ use crate::win::{self, Win};
 use eframe::egui::{self, Align2, Color32, FontFamily, FontId, Rect, Sense, Stroke, pos2, vec2};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -107,8 +107,138 @@ fn probe(ffmpeg: &Path) -> Result<Encoder, String> {
     ENCODERS.into_iter().find(works).ok_or_else(|| tr("ffmpeg kann kein H.264-Video schreiben", "ffmpeg cannot write H.264 video").into())
 }
 
+/// Largest area of a recording from an HDR screen: its raw pictures are four times the size, and above this
+/// the pipe between the two ffmpeg no longer keeps up with 60 pictures a second. A 4K screen gives 1920 × 1080.
+#[cfg_attr(not(windows), allow(dead_code))]
+const HDR_AREA: i64 = 1920 * 1080;
+
+/// How a screen is recorded: one ffmpeg, or on a monitor with HDR a source and an encoder
+struct Plan {
+    source: Command,
+    encode: Option<Command>,
+}
+
+/// On a monitor with HDR, Windows puts the white of SDR content and VPX its paper white at the SDR white level,
+/// often 200 nits or more. An 8-bit capture cuts off everything above 80 nits, which makes the picture far too bright.
+/// The 16-bit capture keeps those values, but ffmpeg cuts them off as soon as it converts the format. So the source
+/// passes the raw half floats on, the encoder reads them as 16-bit integers and maps each bit pattern through a table:
+/// divided by the SDR white, then encoded as sRGB. Without HDR, or if that cannot be set up, one ffmpeg does it all.
+fn plan(ffmpeg: &Path, w: Win, video: bool, secs: u32, enc: Encoder, out: &Path) -> Plan {
+    #[cfg(windows)]
+    if let Some(white) = win::hdr_white(w)
+        && let Some(size) = win::client_size(w)
+        && let Ok(lut) = hdr_table(white)
+    {
+        return hdr_plan(ffmpeg, w, video, secs, enc, out, size, &lut);
+    }
+    Plan { source: command(ffmpeg, w, video, secs, enc, out), encode: None }
+}
+
+/// Size of the recording: the window, made smaller if needed, with even sides
+#[cfg_attr(not(windows), allow(dead_code))]
+fn hdr_size([w, h]: [i32; 2]) -> [i32; 2] {
+    let area = w as i64 * h as i64;
+    let f = if area > HDR_AREA { (HDR_AREA as f64 / area as f64).sqrt() } else { 1.0 };
+    let even = |v: i32| (((v as f64 * f) as i32) & !1).max(2);
+    [even(w), even(h)]
+}
+
+/// Value of a half float
+#[cfg_attr(not(windows), allow(dead_code))]
+fn half(b: u16) -> f32 {
+    let (e, m) = ((b >> 10) & 0x1f, (b & 0x3ff) as f32);
+    let v = match e {
+        0 => m * (2f32).powi(-24),
+        31 => if m == 0.0 { f32::INFINITY } else { f32::NAN },
+        _ => (1.0 + m / 1024.0) * (2f32).powi(e as i32 - 15),
+    };
+    if b & 0x8000 != 0 { -v } else { v }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn srgb(v: f32) -> f32 {
+    if v <= 0.003_130_8 { 12.92 * v } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+/// Picture value for each bit pattern of a half float, as a table for ffmpeg ("lut1d"). Written once per SDR white.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn hdr_table(white: u32) -> std::io::Result<PathBuf> {
+    let path = std::env::temp_dir().join(format!("vpx_loader_hdr_{white}.cube"));
+    if path.is_file() {
+        return Ok(path);
+    }
+    let w = white as f32 / 1000.0;
+    let mut s = String::with_capacity(1 << 21);
+    s.push_str("LUT_1D_SIZE 65536\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
+    for b in 0..=u16::MAX {
+        let x = half(b);
+        let y = if x.is_nan() || x <= 0.0 { 0.0 } else { srgb((x / w).min(1.0)) };
+        s.push_str(&format!("{y:.6} {y:.6} {y:.6}\n"));
+    }
+    let part = path.with_extension(format!("{}.part", std::process::id()));
+    std::fs::write(&part, s)?;
+    std::fs::rename(&part, &path)?;
+    Ok(path)
+}
+
+#[cfg(windows)]
+#[allow(clippy::too_many_arguments)]
+fn hdr_plan(ffmpeg: &Path, w: Win, video: bool, secs: u32, enc: Encoder, out: &Path, size: [i32; 2], lut: &Path) -> Plan {
+    let [cw, ch] = hdr_size(size);
+    let mut s = ffmpeg_command(ffmpeg);
+    s.args(["-v", "error", "-f", "lavfi", "-i"]);
+    s.arg(format!("gfxcapture=hwnd={}:capture_cursor=0:max_framerate=60:output_fmt=16bit:width={cw}:height={ch}:resize_mode=scale", w as usize));
+    if video {
+        // Even pictures at a steady rate: the encoder only counts them
+        s.args(["-vf", "hwdownload,format=rgbaf16le,fps=60", "-t", &secs.to_string()]);
+    } else {
+        s.args(["-vf", "hwdownload,format=rgbaf16le", "-frames:v", "1"]);
+    }
+    s.args(["-f", "rawvideo", "pipe:1"]).stdin(Stdio::piped()).stderr(Stdio::piped());
+    let mut e = ffmpeg_command(ffmpeg);
+    e.args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba64le", "-s", &format!("{cw}x{ch}"), "-r", "60", "-i", "pipe:0"]);
+    // The table is given by its name only, the folder is the working folder: ":" and "\" would need escaping
+    let table = format!("lut1d=file={}:interp=nearest", lut.file_name().unwrap_or_default().to_string_lossy());
+    if let Some(d) = lut.parent() {
+        e.current_dir(d);
+    }
+    if video {
+        e.args(["-vf", &format!("{table},scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"), "-c:v"]).args(enc);
+        e.args(["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"]);
+        e.args(["-movflags", "+faststart", "-f", "mp4"]);
+    } else {
+        e.args(["-vf", &format!("{table},format=rgb24"), "-frames:v", "1", "-update", "1", "-c:v", "png", "-f", "image2"]);
+    }
+    e.arg(out).stdout(Stdio::null()).stderr(Stdio::piped());
+    Plan { source: s, encode: Some(e) }
+}
+
+/// Starts source and encoder, joined by a pipe
+#[cfg(windows)]
+fn spawn_pair(source: &mut Command, mut encode: Command) -> Result<(Child, Child), String> {
+    let (r, w) = win::big_pipe().ok_or("pipe")?;
+    source.stdout(Stdio::from(w));
+    let src = source.spawn().map_err(|e| e.to_string());
+    // The command still holds the writing end; the encoder only sees the end of the pictures once that is closed too
+    source.stdout(Stdio::null());
+    let mut src = src?;
+    encode.stdin(Stdio::from(r));
+    match encode.spawn() {
+        Ok(enc) => Ok((src, enc)),
+        Err(e) => {
+            let _ = src.kill();
+            let _ = src.wait();
+            Err(e.to_string())
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn spawn_pair(_: &mut Command, _: Command) -> Result<(Child, Child), String> {
+    Err("pipe".into())
+}
+
 /// Reads the window itself, so that nothing in front of it gets into the picture.
-/// 8 bits also suit an HDR playfield: the result is as bright as the usual media.
 fn command(ffmpeg: &Path, w: Win, video: bool, secs: u32, enc: Encoder, out: &Path) -> Command {
     let mut c = ffmpeg_command(ffmpeg);
     c.args(["-v", "error", "-y"]);
@@ -151,7 +281,7 @@ fn stem(table: &Path) -> String {
 }
 
 struct Job {
-    cmd: Command,
+    plan: Plan,
     medium: &'static str,
     stem: String,
     dir: PathBuf,
@@ -172,23 +302,35 @@ impl Job {
     }
 
     fn record(&mut self, stop: &AtomicBool) -> Result<(), String> {
-        let mut child = self.cmd.spawn().map_err(|e| e.to_string())?;
-        let mut err = child.stderr.take();
-        let log = std::thread::spawn(move || {
-            let mut b = vec![];
-            let _ = err.as_mut().map(|e| e.read_to_end(&mut b));
-            String::from_utf8_lossy(&b).trim().lines().last().unwrap_or_default().to_string()
-        });
+        // `child` gets the request to stop; the recording is done when `last` has ended
+        let (mut child, mut encoder) = match self.plan.encode.take() {
+            None => (self.plan.source.spawn().map_err(|e| e.to_string())?, None),
+            Some(e) => {
+                let (s, e) = spawn_pair(&mut self.plan.source, e)?;
+                (s, Some(e))
+            }
+        };
+        let last_line = |err: Option<std::process::ChildStderr>| {
+            std::thread::spawn(move || {
+                let mut b = vec![];
+                let _ = err.map(|mut e| e.read_to_end(&mut b));
+                String::from_utf8_lossy(&b).trim().lines().last().unwrap_or_default().to_string()
+            })
+        };
+        let logs = [Some(last_line(child.stderr.take())), encoder.as_mut().map(|e| last_line(e.stderr.take()))];
         let mut input = child.stdin.take();
         let mut end = Instant::now() + Duration::from_secs(self.secs as u64 + 4);
         let status = loop {
-            if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            let last = encoder.as_mut().unwrap_or(&mut child);
+            if let Some(s) = last.try_wait().map_err(|e| e.to_string())? {
                 break Some(s);
             }
             let late = Instant::now() > end;
             if late && input.is_none() {
-                let _ = child.kill();
-                let _ = child.wait();
+                for c in [Some(&mut child), encoder.as_mut()].into_iter().flatten() {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                }
                 break None;
             }
             if (late || stop.load(Ordering::Relaxed))
@@ -200,7 +342,12 @@ impl Job {
             }
             std::thread::sleep(Duration::from_millis(40));
         };
-        let log = log.join().unwrap_or_default();
+        if encoder.is_some() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        // The encoder knows best what went wrong; if it says nothing, the source may
+        let log = logs.into_iter().rev().flatten().map(|l| l.join().unwrap_or_default()).find(|l| !l.is_empty()).unwrap_or_default();
         let size = std::fs::metadata(&self.part).map_or(0, |m| m.len());
         // A video without a single picture is only a few hundred bytes long
         if status.is_some_and(|s| s.success()) && size > if self.video { 1500 } else { 60 } {
@@ -387,8 +534,8 @@ impl App {
         for s in p.screens.iter().filter(|s| s.on) {
             // Without "(…)" in front, the file does not count as a medium until it is finished
             let part = dir.join(format!("{} {stem}.capture", s.medium));
-            let cmd = command(&ff, s.win, video, secs, enc, &part);
-            let job = Job { cmd, medium: s.medium, stem: stem.clone(), dir: dir.clone(), part, video, secs: if video { secs } else { 0 } };
+            let plan = plan(&ff, s.win, video, secs, enc, &part);
+            let job = Job { plan, medium: s.medium, stem: stem.clone(), dir: dir.clone(), part, video, secs: if video { secs } else { 0 } };
             let (tx, stop) = (tx.clone(), stop.clone());
             threads.push(std::thread::spawn(move || {
                 let _ = tx.send(job.run(&stop));
@@ -555,6 +702,31 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_half_floats() {
+        assert_eq!(half(0x3c00), 1.0);
+        assert_eq!(half(0x4200), 3.0);
+        assert_eq!(half(0x3800), 0.5);
+        assert_eq!(half(0xbc00), -1.0);
+        assert_eq!(half(0x0001), 2f32.powi(-24));
+        assert!(half(0x7c00).is_infinite() && half(0x7e00).is_nan());
+        // Positive half floats grow with their bit pattern: that is what the table relies on
+        assert!((0..0x7c00u16).all(|b| half(b) < half(b + 1)));
+    }
+
+    #[test]
+    fn hdr_recordings_stay_small_enough() {
+        assert_eq!(hdr_size([1064, 1440]), [1064, 1440]);
+        assert_eq!(hdr_size([1497, 1122]), [1496, 1122]);
+        assert_eq!(hdr_size([3840, 2160]), [1920, 1080]);
+        assert_eq!(hdr_size([2160, 3840]), [1080, 1920]);
+        let [w, h] = hdr_size([3840, 2161]);
+        assert!((w as i64 * h as i64) <= HDR_AREA && w % 2 == 0 && h % 2 == 0);
+        // The SDR white becomes white, mid grey stays where an SDR window has it
+        assert!((srgb((3.0f32 / 3.0).min(1.0)) - 1.0).abs() < 1e-6);
+        assert!((srgb(0.6475 / 3.0) * 255.0 - 128.0).abs() < 0.6);
+    }
 
     #[test]
     fn replaces_only_what_would_win() {

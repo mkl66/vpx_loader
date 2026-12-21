@@ -11,7 +11,8 @@ Frontend für Visual Pinball X 10.9, aufgebaut wie das eingebaute Frontend, dazu
 Das Paket für Windows oder Linux von der [Release-Seite](https://github.com/mkl66/vpx_loader/releases) laden, in einen
 eigenen Ordner entpacken und `vpx_loader` starten. Beim ersten Start übernimmt das Programm Tabellenordner, Theme, Sortierung,
 Jukebox- und Toneinstellungen aus der `VPinballX.ini`. Fensterlagen und Tastenbelegung liest es bei jedem Start von
-dort. Der VPX Loader selbst ändert die Datei nie.
+dort. Der VPX Loader selbst ändert die Datei nie. Im Cabinet-Modus sind die Bildschirme seiner Fenster um sie herum schwarz,
+damit kein Desktop durchscheint, etwa unter dem Backglass.
 
 Alle Pfade stehen unter *Menü › Optionen*, Enter öffnet jeweils die Dateiauswahl: `VPinballX.exe`, `VPinballX.ini`,
 `ffmpeg.exe`, *Media-Ordner für Playlists* und *Tabellenordner hinzufügen*. Bei einer anderen INI-Datei gelten Fenster,
@@ -132,6 +133,8 @@ F10 öffnet ein kleines Fenster vor dem laufenden Tisch. Zur Wahl stehen die Scr
 - Vorhandene Dateien werden erst nach einem zweiten Enter ersetzt und landen im Papierkorb.
 - F10 beendet vorzeitig. Wird der Tisch geschlossen, bleibt die Aufnahme bis dahin erhalten.
 - Unter Windows ist die Anzeige der Restzeit vor dem Tisch nicht in der Aufnahme.
+- Auf einem Bildschirm mit HDR wird die Aufnahme so umgerechnet, dass das SDR-Weiß von Windows zu Weiß wird, wie ohne HDR.
+  Sie ist dann höchstens so groß wie 1920 × 1080 (ein 4K-Playfield wird mit 1920 × 1080 aufgenommen), sonst reichen die 60 Bilder/s nicht.
 - Auch VPX reagiert auf F10: Es schaltet den 3D-Modus um und zeichnet den Tisch kurz neu. Unter *Menü › Optionen* gibt es dafür F4 bis F9.
 
 ## Nicht enthalten
