@@ -108,6 +108,16 @@ pub struct App {
     pub main_rect: [i32; 4],
     main_placed: bool,
     pub outputs: Vec<Output>,
+    /// Black areas behind our windows; see `backdrops_for`
+    pub backdrops: Vec<Backdrop>,
+    backdrops_checked: Instant,
+}
+
+/// A black window over a whole screen, always right behind the windows of the loader
+pub struct Backdrop {
+    pub title: String,
+    pub rect: [i32; 4],
+    pub placed: bool,
 }
 
 impl App {
@@ -125,7 +135,7 @@ impl App {
 
         // Ctrl + plus belongs to the playlist tree and must not zoom the display
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        let (main_rect, outputs) = windows_from(&ini, args.window);
+        let (main_rect, outputs, backdrops) = windows_from(&ini, args.window);
         let now = Instant::now();
         let themes = theme::discover(&cfg.vpx_exe);
         let (theme, _) = Theme::load(&[], "", 1.0);
@@ -179,6 +189,8 @@ impl App {
             main_rect,
             main_placed: false,
             outputs,
+            backdrops,
+            backdrops_checked: now,
             cfg,
         };
         app.install_fonts(ctx);
@@ -225,7 +237,7 @@ impl App {
         self.save_config();
         // Windows, keys and sound device apply at once
         self.ini = Ini::load(&self.ini_path());
-        (self.main_rect, self.outputs) = windows_from(&self.ini, self.fixed_window);
+        (self.main_rect, self.outputs, self.backdrops) = windows_from(&self.ini, self.fixed_window);
         self.main_placed = false;
         self.input = Input::new(&self.ini);
         self.table_sound = None;
@@ -939,6 +951,41 @@ impl App {
                 }
             }
         }
+        // A new window lies in front of all others: put a backdrop back at once
+        let mut new = false;
+        for b in self.backdrops.iter_mut().filter(|b| !b.placed) {
+            if let Some(h) = win::own_window(&b.title) {
+                win::no_activate(h);
+                b.placed = win::place_plain(h, b.rect);
+                new = true;
+            }
+        }
+        if new || self.backdrops_checked.elapsed() > Duration::from_millis(250) {
+            self.backdrops_checked = Instant::now();
+            self.sink_backdrops();
+        }
+    }
+
+    /// Puts the backdrops behind our lowest window if one of them has come in front of it (a click, a newly opened window).
+    /// Not while our windows lie in front of all others for the loading video: the backdrop would cover VPX afterwards.
+    fn sink_backdrops(&self) {
+        let own = self.own_windows();
+        let Some(&lowest) = win::z_order(&own).last() else { return };
+        if win::is_topmost(lowest) {
+            return;
+        }
+        for b in &self.backdrops {
+            let Some(h) = win::own_window(&b.title) else { continue };
+            if win::z_order(&[own.as_slice(), &[h]].concat()).last() != Some(&h) {
+                win::place_behind(h, lowest);
+            }
+            // A click on the black area gives it the keyboard; it belongs to the main window
+            if win::is_front(h)
+                && let Some(m) = win::own_window(TITLE)
+            {
+                win::focus(m);
+            }
+        }
     }
 
     /// Clockwise quarter turns of the playfield screen, as VPX shows its own interface there
@@ -955,8 +1002,8 @@ impl App {
     }
 }
 
-/// Position of the main window and the extra windows according to the INI
-fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>) {
+/// Position of the main window, the extra windows and the backdrops according to the INI
+fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>, Vec<Backdrop>) {
     let (mw, mh) = win::monitor_size(0, 0);
     let main = fixed.or_else(|| ini.window("Player", "Playfield")).unwrap_or([0, 0, mw, mh]);
     let mut outputs = vec![];
@@ -970,7 +1017,22 @@ fn windows_from(ini: &Ini, fixed: Option<[i32; 4]>) -> ([i32; 4], Vec<Output>) {
             }
         }
     }
-    (main, outputs)
+    let backdrops = if ini.num("Player", "BGSet", 0.0) == 1.0 && fixed.is_none() { backdrops_for(main, &outputs) } else { vec![] };
+    (main, outputs, backdrops)
+}
+
+/// On a cabinet, the screens of our windows are black around them instead of showing the desktop.
+/// One backdrop per screen that holds one of our windows, unless that window fills the screen anyway.
+fn backdrops_for(main: [i32; 4], outputs: &[Output]) -> Vec<Backdrop> {
+    let windows: Vec<[i32; 4]> = std::iter::once(main).chain(outputs.iter().map(|o| o.rect)).collect();
+    let mut screens: Vec<[i32; 4]> = vec![];
+    for [x, y, w, h] in &windows {
+        let m = win::monitor_rect(x + w / 2, y + h / 2);
+        if !screens.contains(&m) && !windows.contains(&m) {
+            screens.push(m);
+        }
+    }
+    screens.into_iter().enumerate().map(|(i, rect)| Backdrop { title: format!("{TITLE} Background {}", i + 1), rect, placed: false }).collect()
 }
 
 /// Fonts for characters that the system or theme font lacks

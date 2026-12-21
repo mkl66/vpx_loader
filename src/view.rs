@@ -669,6 +669,12 @@ impl App {
 
     /// Backglass, score view and topper in windows of their own
     fn draw_outputs(&mut self, ctx: &egui::Context) {
+        for b in &self.backdrops {
+            let vb = egui::ViewportBuilder::default().with_title(&b.title).with_decorations(false).with_taskbar(false).with_active(false);
+            ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(&b.title), vb, |ctx, _| {
+                egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::BLACK)).show(ctx, |_| {});
+            });
+        }
         let playing = self.session.as_ref().is_some_and(|s| s.phase == Phase::Playing);
         let table = self.shown();
         let main = ctx.content_rect();

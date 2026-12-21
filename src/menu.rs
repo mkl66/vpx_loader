@@ -1161,11 +1161,21 @@ impl App {
         } else {
             hint
         };
-        p.text(pos2(panel.center().x, foot + 16.0 * u), Align2::CENTER_CENTER, hint, font(12.5 * u), dim);
+        // At the right end of the last line of hints: which version is running. The hints give way if needed.
+        let version = p.layout_no_wrap(format!("VPX Loader {}", env!("CARGO_PKG_VERSION")), font(11.5 * u), Color32::from_gray(120));
+        let last_y = foot + if tree { 35.0 } else { 16.0 } * u;
+        let room = panel.right() - 16.0 * u - version.size().x - 14.0 * u;
+        let hint_x = |text: &str| {
+            let half = p.layout_no_wrap(text.to_string(), font(12.5 * u), dim).size().x / 2.0;
+            panel.center().x.min(room - half).max(panel.left() + 12.0 * u + half)
+        };
+        let x = if tree { panel.center().x } else { hint_x(hint) };
+        p.text(pos2(x, foot + 16.0 * u), Align2::CENTER_CENTER, hint, font(12.5 * u), dim);
         if tree {
             let keys = tr("Strg+↑↓ verschieben   Strg+←→ Ebene   Strg++ neue Unterliste   Strg+Entf löschen", "Ctrl+↑↓ move   Ctrl+←→ level   Ctrl++ new sublist   Ctrl+Del delete");
-            p.text(pos2(panel.center().x, foot + 35.0 * u), Align2::CENTER_CENTER, keys, font(12.5 * u), dim);
+            p.text(pos2(hint_x(keys), last_y), Align2::CENTER_CENTER, keys, font(12.5 * u), dim);
         }
+        p.galley(pos2(panel.right() - 16.0 * u - version.size().x, last_y - version.size().y / 2.0), version, Color32::WHITE);
 
         if typing {
             return self.draw_prompt(ctx, screen, u);
