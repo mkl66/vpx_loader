@@ -79,6 +79,8 @@ pub struct Session {
     pub video_path: Option<PathBuf>,
     pub sound: Option<Sound>,
     pub sound_decided: bool,
+    /// When VPX was brought to the front; the last picture of the loading video stays behind it for a moment
+    pub handed_over: Option<Instant>,
     pub aborted: bool,
     /// The key that triggered the launch has been released
     pub keys_released: bool,
@@ -115,6 +117,7 @@ impl Session {
             video_path: None,
             sound: None,
             sound_decided: false,
+            handed_over: None,
             aborted: false,
             keys_released: false,
             checked: now,

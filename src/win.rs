@@ -76,8 +76,52 @@ pub fn own_window(title: &str) -> Option<HWND> {
     (!h.is_null() && pid_of(h) == std::process::id()).then_some(h)
 }
 
+/// A window that covers a monitor exactly grows by one row of pixels onto a side without a neighbouring monitor.
+/// Otherwise the graphics driver takes it for exclusive full screen as soon as it lies in front, and every
+/// change in and out of that turns the monitor black for a moment.
+fn beyond_monitor(r: [i32; 4]) -> [i32; 4] {
+    let [x, y, w, hh] = r;
+    let free = unsafe {
+        let m = MonitorFromPoint(POINT { x: x + w / 2, y: y + hh / 2 }, MONITOR_DEFAULTTONULL);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = size_of::<MONITORINFO>() as u32;
+        if m.is_null() || GetMonitorInfoW(m, &mut mi) == 0 {
+            return r;
+        }
+        let b = mi.rcMonitor;
+        if [b.left, b.top, b.right - b.left, b.bottom - b.top] != r {
+            return r;
+        }
+        let none = |px: i32, py: i32| MonitorFromPoint(POINT { x: px, y: py }, MONITOR_DEFAULTTONULL).is_null();
+        // Below, above, right, left: the whole edge must be free
+        let edge = |f: &dyn Fn(i32) -> (i32, i32), len: i32| (0..=8).all(|i| {
+            let (px, py) = f(i * (len - 1) / 8);
+            none(px, py)
+        });
+        [
+            edge(&|i| (x + i, y + hh), w),
+            edge(&|i| (x + i, y - 1), w),
+            edge(&|i| (x + w, y + i), hh),
+            edge(&|i| (x - 1, y + i), hh),
+        ]
+    };
+    grow(r, free)
+}
+
+/// One row more towards the first free side (below, above, right, left)
+fn grow([x, y, w, h]: [i32; 4], free: [bool; 4]) -> [i32; 4] {
+    match free.iter().position(|f| *f) {
+        Some(0) => [x, y, w, h + 1],
+        Some(1) => [x, y - 1, w, h + 1],
+        Some(2) => [x, y, w + 1, h],
+        Some(3) => [x - 1, y, w + 1, h],
+        _ => [x, y, w, h],
+    }
+}
+
 /// Sets position and size in pixels. Returns true if the window is already in place.
-pub fn place(h: HWND, [x, y, w, hh]: [i32; 4]) -> bool {
+pub fn place(h: HWND, r: [i32; 4]) -> bool {
+    let [x, y, w, hh] = beyond_monitor(r);
     unsafe {
         let mut r: RECT = std::mem::zeroed();
         GetWindowRect(h, &mut r);
@@ -213,3 +257,17 @@ impl HasDisplayHandle for DialogOwner {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::grow;
+
+    #[test]
+    fn grows_onto_a_free_side() {
+        let r = [0, 0, 3840, 2160];
+        assert_eq!(grow(r, [true, true, true, true]), [0, 0, 3840, 2161]);
+        assert_eq!(grow(r, [false, true, false, false]), [0, -1, 3840, 2161]);
+        assert_eq!(grow(r, [false, false, true, true]), [0, 0, 3841, 2160]);
+        assert_eq!(grow(r, [false, false, false, true]), [-1, 0, 3841, 2160]);
+        assert_eq!(grow(r, [false; 4]), r);
+    }
+}

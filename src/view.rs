@@ -161,8 +161,13 @@ impl App {
                 return;
             }
             match self.session.as_ref().map(|s| (s.phase, s.video.is_some())) {
+                Some((Phase::Playing, true)) => {
+                    self.draw_loading(ctx, ui.painter(), screen, false);
+                    return;
+                }
                 Some((Phase::Playing, _)) => return,
-                Some((Phase::Loading, true)) => return self.draw_loading(ctx, ui.painter(), screen),
+                // Until the first picture of the video is there, the selection stays rather than a black screen
+                Some((Phase::Loading, true)) if self.draw_loading(ctx, ui.painter(), screen, true) => return,
                 _ => {}
             }
             self.draw_theme(ctx, ui, screen, swallow_mouse);
@@ -182,20 +187,16 @@ impl App {
         }
     }
 
-    /// The loading video fills the playfield; a blurred copy fills the border.
-    fn draw_loading(&mut self, ctx: &egui::Context, p: &Painter, screen: Rect) {
+    /// The loading video fills the playfield; a blurred copy fills the border. False while it has no picture yet.
+    fn draw_loading(&mut self, ctx: &egui::Context, p: &Painter, screen: Rect, progress: bool) -> bool {
         let fit = self.cfg.loading_fit;
-        let ready = match self.session.as_mut().and_then(|s| s.video.as_mut()).and_then(|v| v.poll(ctx)) {
-            Some(t) => {
-                draw_media(p, t, screen, Fit::Cover, None, true, 1.0);
-                draw_media(p, t, screen, fit, None, false, 1.0);
-                true
-            }
-            None => false,
-        };
-        if self.cfg.loading_progress || !ready {
+        let Some(t) = self.session.as_mut().and_then(|s| s.video.as_mut()).and_then(|v| v.poll(ctx)) else { return false };
+        draw_media(p, t, screen, Fit::Cover, None, true, 1.0);
+        draw_media(p, t, screen, fit, None, false, 1.0);
+        if progress && self.cfg.loading_progress {
             self.draw_progress(p, screen, unit(screen));
         }
+        true
     }
 
     fn draw_progress(&self, p: &Painter, screen: Rect, u: f32) {

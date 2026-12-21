@@ -726,6 +726,10 @@ impl App {
             Ok(Some(status)) => return self.session_ended(s, status.code()),
             Err(_) => return self.session_ended(s, None),
         }
+        if s.handed_over.is_some_and(|t| t.elapsed() > Duration::from_millis(1500)) {
+            s.video = None;
+            s.handed_over = None;
+        }
         if s.phase == Phase::Loading {
             // VPX often grabs the keyboard while loading, but the video still lies in front of it
             let vpx_front = win::is_foreground(s.child.id());
@@ -765,7 +769,8 @@ impl App {
             let min = if s.video.is_some() && !skipped { self.cfg.loading_min_secs } else { 0 };
             if !s.aborted && s.loaded(Duration::from_secs(min as u64)) {
                 s.phase = Phase::Playing;
-                s.video = None;
+                // Should VPX take a moment to show itself, the loading video is seen behind it rather than black
+                s.handed_over = Some(Instant::now());
                 s.sound = None;
                 self.hand_over(s.child.id());
             }
