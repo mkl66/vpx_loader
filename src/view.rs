@@ -239,7 +239,7 @@ impl App {
             let msg = if self.scanning() {
                 tr("Tische werden gesucht …", "Scanning tables …").to_string()
             } else if self.cfg.table_folders.is_empty() {
-                tr("Kein Tabellenordner eingestellt. Leertaste öffnet das Menü.", "No tables folder set. Space opens the menu.").to_string()
+                tr("Kein Tabellenordner eingestellt. F10 öffnet das Menü.", "No tables folder set. F10 opens the menu.").to_string()
             } else {
                 format!("{}: {}", self.playlists.name(self.playlists.active), tr("keine Tische", "no tables"))
             };
@@ -624,13 +624,13 @@ impl App {
         let lr = p.text(bar.left_center() + vec2(12.0 * u, 0.0), Align2::LEFT_CENTER, left, font(15.0 * u), ACCENT);
         let (long, short) = if matches!(self.item(), Some(Item::Table(_))) {
             (
-                tr("Enter Spielen   Leertaste Menü   P Playlists   Bild↑↓ Liste   F Favorit   Esc Zurück", "Enter Play   Space Menu   P Playlists   PgUp/Dn List   F Favorite   Esc Back"),
-                tr("Enter Spielen   Leertaste Menü   Esc Zurück", "Enter Play   Space Menu   Esc Back"),
+                tr("Enter Spielen   F10 Menü   P Playlists   Bild↑↓ Liste   F Favorit   Esc Zurück", "Enter Play   F10 Menu   P Playlists   PgUp/Dn List   F Favorite   Esc Back"),
+                tr("Enter Spielen   F10 Menü   Esc Zurück", "Enter Play   F10 Menu   Esc Back"),
             )
         } else if self.playlists.active == Active::Home {
-            (tr("Enter Öffnen   Leertaste Menü   Bild↑↓ Liste   Esc Beenden", "Enter Open   Space Menu   PgUp/Dn List   Esc Quit"), tr("Enter Öffnen   Esc Beenden", "Enter Open   Esc Quit"))
+            (tr("Enter Öffnen   F10 Menü   Bild↑↓ Liste   Esc Beenden", "Enter Open   F10 Menu   PgUp/Dn List   Esc Quit"), tr("Enter Öffnen   Esc Beenden", "Enter Open   Esc Quit"))
         } else {
-            (tr("Enter Öffnen   Leertaste Menü   Bild↑↓ Liste   Esc Zurück", "Enter Open   Space Menu   PgUp/Dn List   Esc Back"), tr("Enter Öffnen   Esc Zurück", "Enter Open   Esc Back"))
+            (tr("Enter Öffnen   F10 Menü   Bild↑↓ Liste   Esc Zurück", "Enter Open   F10 Menu   PgUp/Dn List   Esc Back"), tr("Enter Öffnen   Esc Zurück", "Enter Open   Esc Back"))
         };
         for text in [long, short] {
             let g = p.layout_no_wrap(text.into(), font(13.0 * u), Color32::from_gray(190));

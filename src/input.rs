@@ -25,7 +25,7 @@ pub enum Act {
     Tree(Tree),
 }
 
-/// Ctrl commands in the playlist tree
+/// Commands in the playlist tree
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Tree {
     Up,
@@ -36,16 +36,18 @@ pub enum Tree {
     Delete,
 }
 
-/// Keys together with Ctrl; "+" also exists on the number pad
-const CHORDS: [(i32, Act); 7] = [
-    (0x26, Act::Tree(Tree::Up)),
-    (0x28, Act::Tree(Tree::Down)),
-    (0x25, Act::Tree(Tree::Out)),
-    (0x27, Act::Tree(Tree::In)),
-    (0xBB, Act::Tree(Tree::New)),
-    (0x6B, Act::Tree(Tree::New)),
-    (0x2E, Act::Tree(Tree::Delete)),
-];
+impl Act {
+    /// In the menus, the flipper keys work like left/right and the magna keys like up/down.
+    pub fn in_menu(self) -> Self {
+        match self {
+            Act::Prev => Act::Left,
+            Act::Next => Act::Right,
+            Act::GroupPrev => Act::Up,
+            Act::GroupNext => Act::Down,
+            a => a,
+        }
+    }
+}
 
 impl Act {
     fn repeats(self) -> bool {
@@ -106,8 +108,6 @@ pub struct Input {
     /// Keys already held when the focus arrives only count after their release
     blocked: Vec<i32>,
     focused: bool,
-    /// Ctrl is being held in the playlist tree
-    ctrl: bool,
     pad: Option<gilrs::Gilrs>,
 }
 
@@ -121,12 +121,14 @@ impl Input {
             (0x28, Act::Down),
             (0x0D, Act::Play),
             (0x20, Act::Menu),
-            (0x7B, Act::Menu),
+            (0x79, Act::Menu),
             (0x1B, Act::Back),
             (0x21, Act::ListPrev),
             (0x22, Act::ListNext),
             (0x50, Act::Lists),
             (0x46, Act::Favorite),
+            (0x2D, Act::Tree(Tree::New)),
+            (0x2E, Act::Tree(Tree::Delete)),
         ];
         for (name, default, act) in [
             ("LeftFlipper", 0xA0, Act::Prev),
@@ -137,7 +139,6 @@ impl Input {
             ("Start", 0x31, Act::Menu),
             ("ExtraBall", 0x42, Act::Lists),
             ("ExitGame", 0x1B, Act::Back),
-            ("InGameUI", 0x7B, Act::Menu),
         ] {
             let m = mapped(ini.get("Input", &format!("Mapping.{name}")));
             for vk in if m.is_empty() { vec![default] } else { m } {
@@ -146,26 +147,11 @@ impl Input {
                 }
             }
         }
-        Self { keys, held: HashMap::new(), blocked: vec![], focused: false, ctrl: false, pad: gilrs::Gilrs::new().ok() }
+        Self { keys, held: HashMap::new(), blocked: vec![], focused: false, pad: gilrs::Gilrs::new().ok() }
     }
 
-    /// While Ctrl is held, returns the commands of the playlist tree instead of the usual mapping.
-    fn chord(&mut self, tree: bool, down: &dyn Fn(i32) -> bool) -> Option<Vec<Act>> {
-        // AltGr also reports itself as Ctrl
-        let alt = down(0xA4) || down(0xA5);
-        if tree && !alt && (down(0xA2) || down(0xA3)) {
-            self.ctrl = true;
-            return Some(CHORDS.iter().filter(|(k, _)| down(*k) && !self.blocked.contains(k)).map(|c| c.1).collect());
-        }
-        if std::mem::take(&mut self.ctrl) {
-            // Arrows still held must not move the marker now
-            self.blocked.extend(self.keys.iter().chain(&CHORDS).map(|k| k.0).filter(|k| down(*k)));
-        }
-        None
-    }
-
-    /// All actions triggered in this frame. `tree`: the playlist tree is open.
-    pub fn poll(&mut self, tree: bool) -> Vec<Act> {
+    /// All actions triggered in this frame.
+    pub fn poll(&mut self) -> Vec<Act> {
         while self.pad.as_mut().and_then(|p| p.next_event()).is_some() {}
         if !win::we_are_foreground() {
             self.reset();
@@ -173,12 +159,9 @@ impl Input {
         }
         if !self.focused {
             self.focused = true;
-            self.blocked = self.keys.iter().chain(&CHORDS).map(|k| k.0).filter(|k| win::key_down(*k)).collect();
+            self.blocked = self.keys.iter().map(|k| k.0).filter(|k| win::key_down(*k)).collect();
         }
         self.blocked.retain(|k| win::key_down(*k));
-        if let Some(acts) = self.chord(tree, &win::key_down) {
-            return self.step(&acts, Instant::now());
-        }
         let pressed = |k: &i32| !self.blocked.contains(k) && win::key_down(*k);
         let mut down: Vec<Act> = self.keys.iter().filter(|(k, _)| pressed(k)).map(|k| k.1).collect();
         if let Some(pad) = &self.pad {
@@ -234,7 +217,6 @@ impl Input {
     /// Drops pressed keys, for example after a text input.
     pub fn reset(&mut self) {
         self.focused = false;
-        self.ctrl = false;
         self.held.clear();
     }
 }
@@ -250,26 +232,16 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_in_the_tree() {
-        let mut i = Input { keys: vec![(0x26, Act::Up), (0xA2, Act::GroupPrev)], held: HashMap::new(), blocked: vec![], focused: true, ctrl: false, pad: None };
-        // Outside the tree everything stays as mapped
-        assert_eq!(i.chord(false, &|k| k == 0xA2), None);
-        // Ctrl+arrow; arrows still held afterwards are blocked
-        assert_eq!(i.chord(true, &|k| k == 0xA2), Some(vec![]));
-        assert_eq!(i.chord(true, &|k| k == 0xA2 || k == 0x26), Some(vec![Act::Tree(Tree::Up)]));
-        assert_eq!(i.chord(true, &|k| k == 0x26), None);
-        assert!(i.blocked.contains(&0x26));
-        i.blocked.clear();
-        assert_eq!(i.chord(true, &|k| k == 0x26), None);
-        assert!(i.blocked.is_empty());
-        assert_eq!(i.chord(true, &|k| k == 0xA3 || k == 0x6B), Some(vec![Act::Tree(Tree::New)]));
-        // AltGr is not Ctrl
-        assert_eq!(i.chord(true, &|k| k == 0xA2 || k == 0xA5 || k == 0xBB), None);
+    fn f10_opens_the_menu() {
+        let i = Input::new(&Ini::default());
+        let act = |k| i.keys.iter().find(|(v, _)| *v == k).map(|k| k.1);
+        assert_eq!((act(0x79), act(0x7B)), (Some(Act::Menu), None));
+        assert_eq!([0xA0, 0xA1, 0xA2, 0xA3].map(|k| act(k).unwrap().in_menu()), [Act::Left, Act::Right, Act::Up, Act::Down]);
     }
 
     #[test]
     fn repeat_accelerates() {
-        let mut i = Input { keys: vec![], held: HashMap::new(), blocked: vec![], focused: true, ctrl: false, pad: None };
+        let mut i = Input { keys: vec![], held: HashMap::new(), blocked: vec![], focused: true, pad: None };
         let t = Instant::now();
         let ms = |m| t + Duration::from_millis(m);
         assert_eq!(i.step(&[Act::Next, Act::Play], ms(0)), [Act::Next, Act::Play]);

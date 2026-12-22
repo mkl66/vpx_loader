@@ -49,7 +49,7 @@ Eine eigene Tastaturbelegung in VPX kommt zu den festen Tasten hinzu.
 | Umschalt links/rechts (Flipper), Pfeile | blättern; gedrückt halten wird schneller |
 | Strg links/rechts (Magna) | zum nächsten Buchstaben, Jahr, Hersteller … je nach Sortierung |
 | Enter | Tisch starten, Playlist öffnen oder zurück |
-| Leertaste, 1 (Start), F12 | Menü |
+| **F10**, Leertaste, 1 (Start) | Menü |
 | **P**, B (Extra Ball) | **Playlist auswählen** |
 | **Bild auf/ab**, Pfeile quer zum Rad | **zur vorigen/nächsten Playlist** |
 | F | Favorit an/aus |
@@ -58,9 +58,16 @@ Eine eigene Tastaturbelegung in VPX kommt zu den festen Tasten hinzu.
 
 Maus, Touch und Gamepad gehen auch.
 
-Das Menü wird nur mit der Maus oder den Pfeiltasten bedient, dazu Enter, Leertaste und Esc. Auf/ab wählt die Zeile,
-links/rechts ändert den Wert. Über der ersten Zeile liegt die Registerleiste, dort wechseln links/rechts das Register.
-Flipper- und Magna-Tasten wirken im Menü nicht.
+Das Menü und das Fenster zum Aufnehmen werden mit der Maus oder diesen Tasten bedient, dazu Enter, Leertaste und Esc:
+
+| Taste im Menü | Wirkung |
+|---|---|
+| Umschalt links, Pfeil links | Wert verkleinern; auf der Registerleiste zum linken Register |
+| Umschalt rechts, Pfeil rechts | Wert vergrößern; auf der Registerleiste zum rechten Register |
+| Strg links, Pfeil hoch | eine Zeile nach oben |
+| Strg rechts, Pfeil runter | eine Zeile nach unten |
+
+Die Registerleiste liegt über der ersten Zeile.
 
 ## Playlists
 
@@ -76,13 +83,13 @@ Flipper- und Magna-Tasten wirken im Menü nicht.
   | Bedienung | Wirkung auf die markierte Playlist |
   |---|---|
   | Doppelklick | Name ändern |
-  | Strg + auf/ab | Platz in ihrer Ebene |
-  | Strg + links | eine Ebene nach oben, hinter die bisherige übergeordnete Liste |
-  | Strg + rechts | eine Ebene nach unten, in die Liste darüber |
-  | Strg + Plus | neue Unterliste; auf einer festen Liste eine neue Playlist direkt unter *Playlists* |
-  | Strg + Entf | löschen, zweimal drücken. Unterlisten rücken eine Ebene nach oben |
+  | Bild auf/ab | Platz in ihrer Ebene |
+  | Umschalt links, Pfeil links | eine Ebene nach oben, hinter die bisherige übergeordnete Liste |
+  | Umschalt rechts, Pfeil rechts | eine Ebene nach unten, in die Liste darüber |
+  | Einfg | neue Unterliste; auf einer festen Liste eine neue Playlist direkt unter *Playlists* |
+  | Entf | löschen, zweimal drücken. Unterlisten rücken eine Ebene nach oben |
   | Enter | Playlist öffnen |
-  | Leertaste, Rechtsklick | Medien zuordnen, Tische ordnen und entfernen |
+  | Leertaste, Rechtsklick | Medien zuordnen, Tische ordnen (Bild auf/ab) und entfernen |
 - Der Filter unter *Ansicht* gilt überall, auch bei *Alle Tische*.
   Möglich sind Favoriten, Typ (Solid State, Elektromechanisch, Original), Tag, Hersteller und Jahrzehnt. Der Typ kommt aus
   der `.info` (*Type*). Steht „Original“ als Hersteller in der `.info` oder im Dateinamen, zählt der Tisch als Original. Fehlt der Eintrag, gilt: ab 1977

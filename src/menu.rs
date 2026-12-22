@@ -172,10 +172,6 @@ impl Menu {
         m.stack.push((Page::EditList(id), 0));
         m
     }
-    /// Can the playlist tree be operated?
-    pub fn in_tree(&self) -> bool {
-        self.page() == Page::Playlists && self.prompt.is_none() && !self.on_tabs
-    }
     pub fn media(i: Item) -> Self {
         Self::below(Page::ItemMedia(i))
     }
@@ -509,6 +505,13 @@ impl App {
     pub fn menu_input(&mut self, ctx: &egui::Context, a: Act) {
         let Some(m) = &mut self.menu else { return };
         let page = m.page();
+        let a = match a.in_menu() {
+            Act::Left if page == Page::Playlists && !m.on_tabs => Act::Tree(Tree::Out),
+            Act::Right if page == Page::Playlists && !m.on_tabs => Act::Tree(Tree::In),
+            Act::ListPrev => Act::Tree(Tree::Up),
+            Act::ListNext => Act::Tree(Tree::Down),
+            a => a,
+        };
         if a == Act::Back {
             m.armed = None;
             m.stack.pop();
@@ -548,7 +551,6 @@ impl App {
         *sel = (*sel).min(rows.len().saturating_sub(1));
         let n = rows.len().max(1);
         match a {
-            // Magna and flipper keys have no effect in the menu, so that Ctrl is free for the playlist tree
             Act::Up if root && *sel == 0 => {
                 m.on_tabs = true;
                 m.armed = None;
@@ -568,18 +570,10 @@ impl App {
             Act::Left | Act::Right => {
                 let d = if a == Act::Left { -1 } else { 1 };
                 m.armed = None;
-                match rows.get(*sel) {
-                    Some(r) if r.adjustable() => {
-                        let cmd = r.cmd.clone();
-                        self.run(ctx, cmd, d);
-                    }
-                    _ => {
-                        self.switch_tab(d);
-                        // Stay on the bar, otherwise the next press would change the first row right away
-                        if let Some(m) = &mut self.menu {
-                            m.on_tabs = true;
-                        }
-                    }
+                // Rows without a value do nothing; the tabs only change on their bar
+                if let Some(r) = rows.get(*sel).filter(|r| r.adjustable()) {
+                    let cmd = r.cmd.clone();
+                    self.run(ctx, cmd, d);
                 }
             }
             Act::Play | Act::Menu => {
@@ -590,6 +584,12 @@ impl App {
                     Some(Cmd::Show(l)) if page == Page::Playlists && a == Act::Menu => self.open_details(*l),
                     _ => self.activate(ctx, &rows, i),
                 }
+            }
+            // Within a playlist, the same keys move the marked table
+            Act::Tree(t @ (Tree::Up | Tree::Down)) if matches!(rows.get(*sel), Some(r) if matches!(r.cmd, Cmd::Entry(..))) => {
+                let cmd = rows[*sel].cmd.clone();
+                m.armed = None;
+                self.run(ctx, cmd, if t == Tree::Up { -1 } else { 1 });
             }
             Act::Tree(t) => {
                 let i = *sel;
@@ -616,7 +616,7 @@ impl App {
         }
     }
 
-    /// Ctrl commands on the marked row `i` of the tree. Fixed lists cannot be changed.
+    /// Commands on the marked row `i` of the tree. Fixed lists cannot be changed.
     fn edit_tree(&mut self, ctx: &egui::Context, t: Tree, list: Option<u32>, i: usize, sure: Option<usize>) {
         if let Some(m) = &mut self.menu {
             m.armed = None;
@@ -1152,7 +1152,7 @@ impl App {
             p.rect_filled(thumb, 2.0, Color32::from_gray(110));
         }
         let hint = if matches!(rows.get(sel).map(|r| &r.cmd), Some(Cmd::Entry(..))) {
-            tr("Links/Rechts verschieben   Enter entfernen   Esc zurück", "Left/Right move   Enter remove   Esc back")
+            tr("Bild↑↓ verschieben   Enter entfernen   Esc zurück", "PgUp/Dn move   Enter remove   Esc back")
         } else {
             tr("↑↓ wählen   ←→ ändern   Enter bestätigen   Esc zurück   Register: über die erste Zeile hinaus", "↑↓ select   ←→ change   Enter confirm   Esc back   Tabs: move up past the first row")
         };
@@ -1172,7 +1172,7 @@ impl App {
         let x = if tree { panel.center().x } else { hint_x(hint) };
         p.text(pos2(x, foot + 16.0 * u), Align2::CENTER_CENTER, hint, font(12.5 * u), dim);
         if tree {
-            let keys = tr("Strg+↑↓ verschieben   Strg+←→ Ebene   Strg++ neue Unterliste   Strg+Entf löschen", "Ctrl+↑↓ move   Ctrl+←→ level   Ctrl++ new sublist   Ctrl+Del delete");
+            let keys = tr("←→ Ebene   Bild↑↓ verschieben   Einfg neue Unterliste   Entf löschen", "←→ level   PgUp/Dn move   Ins new sublist   Del delete");
             p.text(pos2(hint_x(keys), last_y), Align2::CENTER_CENTER, keys, font(12.5 * u), dim);
         }
         p.galley(pos2(panel.right() - 16.0 * u - version.size().x, last_y - version.size().y / 2.0), version, Color32::WHITE);

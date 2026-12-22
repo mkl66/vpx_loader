@@ -50,7 +50,7 @@ Your own key mapping in VPX is added to the fixed keys.
 | Left/right Shift (flippers), arrows | browse; gets faster while held |
 | Left/right Ctrl (magna) | to the next letter, year, manufacturer … depending on the sorting |
 | Enter | start the table, open the playlist or go back |
-| Space, 1 (start), F12 | menu |
+| **F10**, Space, 1 (start) | menu |
 | **P**, B (extra ball) | **choose a playlist** |
 | **Page up/down**, arrows across the wheel | **to the previous/next playlist** |
 | F | favorite on/off |
@@ -59,9 +59,16 @@ Your own key mapping in VPX is added to the fixed keys.
 
 Mouse, touch and gamepad work too.
 
-The menu is operated only with the mouse or the arrow keys, plus Enter, Space and Esc. Up/down selects the row, left/right
-changes the value. The tab bar lies above the first row; there, left/right changes the tab. The flipper and magna keys have
-no effect in the menu.
+The menu and the window for capturing media are operated with the mouse or these keys, plus Enter, Space and Esc:
+
+| Key in the menu | Effect |
+|---|---|
+| Left Shift, arrow left | decrease the value; on the tab bar, to the tab on the left |
+| Right Shift, arrow right | increase the value; on the tab bar, to the tab on the right |
+| Left Ctrl, arrow up | one row up |
+| Right Ctrl, arrow down | one row down |
+
+The tab bar lies above the first row.
 
 ## Playlists
 
@@ -77,13 +84,13 @@ no effect in the menu.
   | Operation | Effect on the marked playlist |
   |---|---|
   | Double click | change the name |
-  | Ctrl + up/down | position on its level |
-  | Ctrl + left | one level up, after its former parent list |
-  | Ctrl + right | one level down, into the list above it |
-  | Ctrl + plus | new sublist; on a fixed list, a new playlist directly under *Playlists* |
-  | Ctrl + Del | delete, press twice. Sublists move up one level |
+  | Page up/down | position on its level |
+  | Left Shift, arrow left | one level up, after its former parent list |
+  | Right Shift, arrow right | one level down, into the list above it |
+  | Ins | new sublist; on a fixed list, a new playlist directly under *Playlists* |
+  | Del | delete, press twice. Sublists move up one level |
   | Enter | open the playlist |
-  | Space, right click | assign media, order and remove tables |
+  | Space, right click | assign media, order (page up/down) and remove tables |
 - The filter in *View* applies everywhere, also to *All tables*. You can filter by favorites, type (Solid State,
   Electromechanical, Original), tag, manufacturer and decade. The type comes from the `.info` (*Type*). If "Original" is the
   manufacturer in the `.info` or in the file name, the table counts as Original. Without an entry, tables from 1977 on count

@@ -458,14 +458,16 @@ impl App {
             win::focus(p.screens[0].win);
             return if start { self.record(p) } else { Capture::Off };
         }
+        // The key may also be the one for the menu, which would confirm the marked row
         if hit {
             p.leave = Some(false);
+            return Capture::Popup(p);
         }
         let n = p.rows();
         for a in acts {
-            match a {
-                Act::Up | Act::Prev => (p.sel, p.armed) = ((p.sel + n - 1) % n, false),
-                Act::Down | Act::Next => (p.sel, p.armed) = ((p.sel + 1) % n, false),
+            match a.in_menu() {
+                Act::Up => (p.sel, p.armed) = ((p.sel + n - 1) % n, false),
+                Act::Down => (p.sel, p.armed) = ((p.sel + 1) % n, false),
                 Act::Left => self.change_capture(&mut p, -1),
                 Act::Right => self.change_capture(&mut p, 1),
                 Act::Play | Act::Menu => self.change_capture(&mut p, 0),

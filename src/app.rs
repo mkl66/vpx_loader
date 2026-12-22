@@ -133,7 +133,7 @@ impl App {
         config::set_german(cfg.german);
         let playlists = Playlists::load(&args.config_dir, &cfg.last_playlist);
 
-        // Ctrl + plus belongs to the playlist tree and must not zoom the display
+        // Ctrl is a key of the loader and must not zoom the display together with plus
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let (main_rect, outputs, backdrops) = windows_from(&ini, args.window);
         let now = Instant::now();
@@ -1091,7 +1091,7 @@ impl eframe::App for App {
         }
 
         let typing = self.menu.as_ref().is_some_and(|m| m.prompt.is_some());
-        let acts = if typing { vec![] } else { self.input.poll(self.menu.as_ref().is_some_and(Menu::in_tree) && self.session.is_none()) };
+        let acts = if typing { vec![] } else { self.input.poll() };
         let mouse = ctx.input(|i| i.pointer.any_down() || i.raw_scroll_delta.y != 0.0);
         let was_jukebox = self.jukebox;
         self.tick_jukebox(!acts.is_empty() || mouse || typing);
