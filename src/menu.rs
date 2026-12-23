@@ -2,6 +2,7 @@
 
 use crate::app::App;
 use crate::config::{self, Filter, Fit, Sort, TableType, tr};
+use crate::details::{format_date, iso_date};
 use crate::input::{Act, Tree};
 use crate::capture::{KEYS, key_name};
 use crate::library::{self, loading_video};
@@ -94,6 +95,7 @@ pub enum Cmd {
     Entry(u32, String),
     EditInfo(&'static str, &'static str),
     DeleteMedia(PathBuf),
+    Extras,
     PickVpx,
     PickIni,
     DefaultIni,
@@ -276,6 +278,9 @@ impl App {
                 v.push(row(tr("Zu Playlist hinzufügen", "Add to playlist"), format!("{n} ›"), Cmd::Open(Page::AddTo)));
                 v.push(row(page_name(Page::Info), "›", Cmd::Open(Page::Info)));
                 v.push(row(page_name(Page::Media), format!("{} ›", t.media.len()), Cmd::Open(Page::Media)));
+                let extras = crate::extras::files(t);
+                let names = extras.iter().map(|e| e.0).collect::<Vec<_>>().join(", ");
+                v.push(row(tr("Logo, Flyer, Hilfe anzeigen", "Show logo, flyer, help"), if extras.is_empty() { "–".into() } else { format!("{names} ›") }, Cmd::Extras));
                 v.push(row(tr("Im Live-Editor öffnen", "Edit in live editor"), "", Cmd::Edit));
                 v.push(row(tr("Tische neu suchen", "Rescan tables"), self.tables.len().to_string(), Cmd::Rescan));
             }
@@ -346,6 +351,12 @@ impl App {
                 v.push(row(tr("Titel", "Title"), &t.title, Cmd::EditInfo("Info", "Title")));
                 v.push(row(tr("Hersteller", "Manufacturer"), &t.manufacturer, Cmd::EditInfo("Info", "Manufacturer")));
                 v.push(row(tr("Jahr", "Year"), year, Cmd::EditInfo("Info", "Year")));
+                let (version, date) = match self.details.known(&t.path) {
+                    Some(d) => t.version_and_date(d),
+                    None => t.version_and_date(&Default::default()),
+                };
+                v.push(row("Version", version, Cmd::EditInfo("Info", "Version")));
+                v.push(row(tr("Erschienen", "Released"), format_date(&date), Cmd::EditInfo("Info", "ReleaseDate")));
                 v.push(row(tr("Autoren", "Authors"), t.authors.join(", "), Cmd::EditInfo("Info", "Authors")));
                 v.push(row(tr("Beschreibung", "Description"), &t.description, Cmd::EditInfo("Info", "Description")));
                 v.push(row(tr("Bewertung", "Rating"), format!("{}/10", t.rating), Cmd::Set(Opt::Rating)));
@@ -791,13 +802,23 @@ impl App {
                     "Title" => t.title.clone(),
                     "Manufacturer" => t.manufacturer.clone(),
                     "Year" => t.year.to_string(),
+                    "Version" | "ReleaseDate" => {
+                        let (version, date) = t.version_and_date(&self.details.known(&t.path).cloned().unwrap_or_default());
+                        if key == "Version" { version } else { format_date(&date) }
+                    }
                     "Authors" => t.authors.join(", "),
                     "Tags" => t.tags.join(", "),
                     _ => t.description.clone(),
                 };
-                let hint = if matches!(key, "Authors" | "Tags") { tr(" (durch Komma getrennt)", " (separated by commas)") } else { "" };
-                self.ask(format!("{key}{hint}"), text, Target::Info(section, key));
+                let hint = match key {
+                    "Authors" | "Tags" => tr(" (durch Komma getrennt)", " (separated by commas)"),
+                    "Version" | "ReleaseDate" => tr(" (leer: aus der Tischdatei)", " (empty: from the table file)"),
+                    _ => "",
+                };
+                let name = if key == "ReleaseDate" { tr("Erschienen", "Released") } else { key };
+                self.ask(format!("{name}{hint}"), text, Target::Info(section, key));
             }
+            Cmd::Extras => self.open_extras(),
             Cmd::DeleteMedia(p) => {
                 self.media.restart(&p);
                 match trash::delete(&p) {
@@ -1027,6 +1048,7 @@ impl App {
                 let v = match k {
                     "Year" => json!(text.trim().parse::<i32>().map_err(|_| tr("Bitte eine Jahreszahl eingeben", "Please enter a year").to_string())?),
                     "Authors" | "Tags" => list(&text),
+                    "ReleaseDate" => json!(iso_date(text.trim())),
                     _ => json!(text.trim()),
                 };
                 self.write_info(s, k, v);
@@ -1041,6 +1063,12 @@ impl App {
         let (root, armed, sub) = (m.stack[0].0, m.armed, m.stack.len() > 1);
         let typing = m.prompt.is_some();
         let on_tabs = m.on_tabs;
+        if page == Page::Info
+            && let Some(t) = self.selected().map(|t| t.path.clone())
+        {
+            // The theme may show no details and so not have asked for them
+            self.details.get(&t, true);
+        }
         let rows = self.rows(page);
         let sel = sel.min(rows.len().saturating_sub(1));
         let bold = FontFamily::Name("builtin:bold".into());

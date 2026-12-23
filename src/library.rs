@@ -28,6 +28,9 @@ pub struct Table {
     pub runtime: i64,
     /// Version according to the .info, replacement for the one in the table file
     pub version: String,
+    /// Version and release date entered in the loader. They come before the values of the table file.
+    pub own_version: String,
+    pub own_released: String,
     /// Media type in lower case → file
     pub media: BTreeMap<String, PathBuf>,
 }
@@ -147,6 +150,12 @@ impl Table {
         Self::build(path, root, &list_files(&dir.join("medias")))
     }
 
+    /// Version and release date: own entry, then the table file, then what else the .info says
+    pub fn version_and_date(&self, d: &crate::details::Details) -> (String, String) {
+        let first = |v: [&String; 3]| v.into_iter().find(|s| !s.is_empty()).cloned().unwrap_or_default();
+        (first([&self.own_version, &d.version, &self.version]), first([&self.own_released, &d.released, &String::new()]))
+    }
+
     /// The root folder this table comes from
     pub fn root(&self) -> PathBuf {
         let depth = self.key.split('\\').count();
@@ -187,6 +196,8 @@ impl Table {
             }
             kind = [&i["Type"], &v["PinUP"]["Type"]].into_iter().map(text).find(|s| !s.is_empty()).unwrap_or_default();
             t.authors = list(&i["Authors"]);
+            t.own_version = text(&i["Version"]);
+            t.own_released = text(&i["ReleaseDate"]);
             t.rating = int(&u["Rating"]).clamp(0, 10);
             t.favorite = int(&u["Favorite"]) != 0;
             t.tags = list(&u["Tags"]);
@@ -381,6 +392,10 @@ mod tests {
         let raw = std::fs::read_to_string(&info).unwrap();
         assert!(raw.contains("GameID") && raw.contains("RunCount"));
         assert!(Table::load(&v[0].path, &d).favorite);
+        v[0].write_field("Info", "Version", json!("2.1")).unwrap();
+        v[0].write_field("Info", "ReleaseDate", json!("2026-10-31")).unwrap();
+        let t = Table::load(&v[0].path, &d);
+        assert_eq!((t.own_version.as_str(), t.own_released.as_str(), t.year), ("2.1", "2026-10-31", 1981));
         // A broken file stays unchanged
         std::fs::write(&info, "{kaputt").unwrap();
         assert!(v[0].write_field("User", "Favorite", json!(0)).is_err());

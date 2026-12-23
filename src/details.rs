@@ -45,6 +45,11 @@ impl DetailCache {
         self.known.get(p).cloned()
     }
 
+    /// Details already read
+    pub fn known(&self, p: &Path) -> Option<&Details> {
+        self.known.get(p)
+    }
+
     /// Reads everything again when needed; until then the old details stay visible.
     pub fn refresh(&mut self) {
         self.asked.clear();
@@ -73,23 +78,27 @@ fn month(s: &str) -> Option<u32> {
     })
 }
 
-/// Brings the usual spellings ("31.Oct.2026", "4.12.2026", "Sun Nov 1 11:50:10 2026", "2026-10-31")
-/// into one form. Everything else stays as the author wrote it.
-pub fn format_date(s: &str) -> String {
+/// Year, month and day in the usual spellings ("31.Oct.2026", "4.12.2026", "Sun Nov 1 11:50:10 2026", "2026-10-31")
+fn parse_date(s: &str) -> Option<(u32, u32, u32)> {
     let parts: Vec<&str> = s.split([' ', '.', ',', '-', '/']).filter(|p| !p.is_empty()).collect();
-    let ymd = match parts[..] {
-        [_, m, d, time, y] if time.contains(':') => Some((y, m, d)),
-        [y, m, d] if y.len() == 4 => Some((y, m, d)),
-        [d, m, y] if y.len() == 4 => Some((y, m, d)),
-        _ => None,
+    let (y, m, d) = match parts[..] {
+        [_, m, d, time, y] if time.contains(':') => (y, m, d),
+        [y, m, d] if y.len() == 4 => (y, m, d),
+        [d, m, y] if y.len() == 4 => (y, m, d),
+        _ => return None,
     };
-    let parsed = ymd.and_then(|(y, m, d)| Some((y.parse::<u32>().ok()?, month(m)?, d.parse::<u32>().ok()?)));
-    match parsed {
-        Some((y, m, d)) if (1..=12).contains(&m) && (1..=31).contains(&d) => {
-            tr(&format!("{d:02}.{m:02}.{y}"), &format!("{y}-{m:02}-{d:02}")).to_string()
-        }
-        _ => s.to_string(),
-    }
+    let (y, m, d) = (y.parse().ok()?, month(m)?, d.parse().ok()?);
+    ((1..=12).contains(&m) && (1..=31).contains(&d)).then_some((y, m, d))
+}
+
+/// Brings a date into one form for display. Everything else stays as the author wrote it.
+pub fn format_date(s: &str) -> String {
+    parse_date(s).map_or(s.to_string(), |(y, m, d)| tr(&format!("{d:02}.{m:02}.{y}"), &format!("{y}-{m:02}-{d:02}")).to_string())
+}
+
+/// The form for the .info, independent of the language
+pub fn iso_date(s: &str) -> String {
+    parse_date(s).map_or(s.to_string(), |(y, m, d)| format!("{y}-{m:02}-{d:02}"))
 }
 
 #[cfg(test)]
@@ -112,6 +121,7 @@ mod tests {
         ] {
             assert_eq!(format_date(a), b);
         }
+        assert_eq!(["4.12.2026", "2026-12-04", "2020", ""].map(iso_date), ["2026-12-04", "2026-12-04", "2020", ""]);
     }
 
     #[test]

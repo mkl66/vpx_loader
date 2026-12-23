@@ -80,6 +80,8 @@ pub struct App {
     /// Crossfades per picture area
     pub fades: HashMap<String, crate::view::Fade>,
     pub details: DetailCache,
+    /// Logo, flyer and help are shown in full size: number of the picture
+    pub extra: Option<usize>,
     audio: Audio,
     input: Input,
     pub session: Option<Session>,
@@ -144,6 +146,7 @@ impl App {
             media: Media::new(ctx, ffmpeg),
             fades: HashMap::new(),
             details: DetailCache::new(),
+            extra: None,
             fixed_window: args.window,
             audio: Audio::new(ini.get("Player", "SoundDeviceBG")),
             input: Input::new(&ini),
@@ -522,6 +525,13 @@ impl App {
         self.sel = pos.unwrap_or(self.sel.max(first).min(self.view.len().saturating_sub(1)));
     }
 
+    /// After files have changed: drops outdated pictures, also those still shown
+    pub fn forget_media(&mut self) {
+        if self.media.forget() {
+            self.fades.clear();
+        }
+    }
+
     /// Reads a table again, for example after playing or after a change of the .info.
     pub fn reload_table(&mut self, path: &Path) {
         let keep = self.keep();
@@ -840,6 +850,9 @@ impl App {
     // ---- Input ----
 
     fn handle(&mut self, ctx: &egui::Context, a: Act) {
+        if self.extra.is_some() {
+            return self.extra_input(a);
+        }
         if self.menu.is_some() {
             return self.menu_input(ctx, a);
         }
@@ -862,6 +875,7 @@ impl App {
             Act::Menu => self.open_menu(),
             Act::Lists => self.menu = Some(Menu::playlists(self, self.playlists.active)),
             Act::Favorite => self.toggle_favorite(),
+            Act::Extras => self.open_extras(),
             Act::Back if self.playlists.active != Active::Home => self.go_up(),
             Act::Back => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             // Only in the menu
@@ -878,7 +892,7 @@ impl App {
             }
             return;
         }
-        if self.session.is_some() || self.menu.is_some() || self.cfg.jukebox_delay == 0 {
+        if self.session.is_some() || self.menu.is_some() || self.extra.is_some() || self.cfg.jukebox_delay == 0 {
             self.last_input = Instant::now();
             return;
         }
@@ -1065,7 +1079,7 @@ impl eframe::App for App {
             self.media_files = w;
             self.wheel_cache.clear();
             self.loading_index = l;
-            self.media.forget();
+            self.forget_media();
             self.details.refresh();
             self.refresh_to(&keep);
             // If the last table is no longer in its list, continue at it in "All tables"

@@ -174,6 +174,8 @@ impl App {
             let u = unit(screen);
             if self.session.is_some() {
                 self.draw_progress(ui.painter(), screen, u);
+            } else if self.extra.is_some() {
+                self.draw_extra(ctx, ui, screen, u);
             } else if self.menu.is_some() {
                 self.draw_menu(ctx, ui, screen, u);
             } else if !(self.jukebox && self.cfg.jukebox_hide_overlays) {
@@ -305,7 +307,7 @@ impl App {
     }
 
     /// Medium of the selected table. Videos only start once the wheel has rested briefly; until then their first frame is shown.
-    fn table_media(&mut self, ctx: &egui::Context, f: &PathBuf, screen: Rect) -> Option<Tex> {
+    pub fn table_media(&mut self, ctx: &egui::Context, f: &PathBuf, screen: Rect) -> Option<Tex> {
         let dim = (screen.width().max(screen.height()) * ctx.pixels_per_point()) as u32;
         if self.sel_since.elapsed() > Duration::from_millis(250) {
             self.media.moving(ctx, f, dim)
@@ -331,9 +333,9 @@ impl App {
         let (version, date) = match self.details.get(&t.path, settled) {
             None => ("…".into(), "…".into()),
             Some(d) => {
-                let version = if d.version.is_empty() { t.version.clone() } else { d.version };
-                let date = match (d.released.is_empty(), d.saved.is_empty()) {
-                    (false, _) => format_date(&d.released),
+                let (version, released) = t.version_and_date(&d);
+                let date = match (released.is_empty(), d.saved.is_empty()) {
+                    (false, _) => format_date(&released),
                     // No replacement for the release date, but a hint
                     (true, false) => format!("{} {})", tr("unbekannt (gespeichert", "unknown (saved"), format_date(&d.saved)),
                     _ => tr("unbekannt", "unknown").into(),
@@ -546,7 +548,7 @@ impl App {
             }
             cells.push((k, Rect::from_center_size(center, size)));
         }
-        if self.menu.is_some() || self.session.is_some() {
+        if self.menu.is_some() || self.extra.is_some() || self.session.is_some() {
             return;
         }
         let resp = ui.interact(r.intersect(p.clip_rect()), ui.id().with("wheel"), Sense::click_and_drag());
@@ -598,7 +600,7 @@ impl App {
                 i => self.item_name(i),
             };
             p.text(rr.left_center() + vec2(size * 0.5, 0.0), Align2::LEFT_CENTER, name, FontId::new(size, self.family(&f.file)), c);
-            if self.menu.is_none() && ui.interact(rr, ui.id().with(("list", line)), Sense::click()).clicked() {
+            if self.menu.is_none() && self.extra.is_none() && ui.interact(rr, ui.id().with(("list", line)), Sense::click()).clicked() {
                 click = Some(v);
             }
         }
@@ -632,7 +634,9 @@ impl App {
         } else {
             (tr("Enter Öffnen   F10 Menü   Bild↑↓ Liste   Esc Zurück", "Enter Open   F10 Menu   PgUp/Dn List   Esc Back"), tr("Enter Öffnen   Esc Zurück", "Enter Open   Esc Back"))
         };
-        for text in [long, short] {
+        // Only where there is something to see
+        let more = if self.selected().is_some_and(|t| !crate::extras::files(t).is_empty()) { tr("M Medien   ", "M Media   ") } else { "" };
+        for text in [&format!("{more}{long}"), long, short] {
             let g = p.layout_no_wrap(text.into(), font(13.0 * u), Color32::from_gray(190));
             let x = bar.right() - 12.0 * u - g.size().x;
             if x > lr.right() + 12.0 * u {

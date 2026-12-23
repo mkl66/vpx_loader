@@ -23,6 +23,10 @@ Zu jedem Tisch stehen **Version** und **Erschienen** auf der Hauptseite. Beides 
 in VPX). Hat der Autor kein Erscheinungsdatum eingetragen, steht dort „unbekannt“ mit dem Speicherdatum.
 Darunter stehen die eigenen **Playlists**, in denen der Tisch vorkommt.
 
+Beides lässt sich unter *Menü › Tisch › Tabellen-Info* ändern. Der Loader schreibt es in die `.info` des Tisches (`Version`
+und `ReleaseDate` im Abschnitt `Info`). Dort hat es Vorrang vor der Tischdatei, die selbst unverändert bleibt. Ein leerer
+Eintrag zeigt wieder die Werte der Tischdatei.
+
 Videos laufen mit bis zu 60 Bildern/s, unter Windows im Takt des Monitors. Liegen mehrere Dateien einer Art vor, gehen Videos vor Bildern
 und `mp4` vor `f4v`/`flv`.
 
@@ -53,6 +57,7 @@ Eine eigene Tastaturbelegung in VPX kommt zu den festen Tasten hinzu.
 | **P**, B (Extra Ball) | **Playlist auswählen** |
 | **Bild auf/ab**, Pfeile quer zum Rad | **zur vorigen/nächsten Playlist** |
 | F | Favorit an/aus |
+| **M** | **Logo, Flyer und Hilfe** des Tisches anzeigen, auch unter *Menü › Tisch* |
 | Esc | eine Ebene zurück, auf der obersten Ebene beenden |
 | **F10** im Spiel | **Medien aufnehmen**, beendet eine laufende Aufnahme |
 
@@ -68,6 +73,12 @@ Das Menü und das Fenster zum Aufnehmen werden mit der Maus oder diesen Tasten b
 | Strg rechts, Pfeil runter | eine Zeile nach unten |
 
 Die Registerleiste liegt über der ersten Zeile.
+
+### Logo, Flyer und Hilfe
+
+M zeigt die zusätzlichen Bilder eines Tisches in voller Größe. Sie liegen wie alle Medien in seinem Ordner `medias`, mit der
+Art vor dem Namen der Tischdatei: `(Logo)`, `(Flyer)`, `(GameHelp)` oder `(Help)`, `(GameInfo)` oder `(Info)`, zum Beispiel
+`(Flyer) <Tischdatei>.png`. Weitere Seiten stehen hinter der Art: `(Flyer 2)`. Links/rechts blättert, Esc schließt.
 
 ## Playlists
 

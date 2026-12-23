@@ -488,7 +488,7 @@ impl App {
             text = format!("{text}\n{e}");
         }
         // The old contents of the files may still be in memory
-        self.media.forget();
+        self.forget_media();
         self.reload_table(&r.table);
         if self.session.is_none() {
             self.toast(text);

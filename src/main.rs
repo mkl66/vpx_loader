@@ -5,6 +5,7 @@ mod audio;
 mod capture;
 mod config;
 mod details;
+mod extras;
 mod input;
 mod launcher;
 mod library;

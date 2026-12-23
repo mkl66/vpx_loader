@@ -24,6 +24,10 @@ The main page shows **Version** and **Released** for each table. Both come from 
 author has not entered a release date, it says "unknown" together with the date the table was saved. Below that are your own
 **playlists** that contain the table.
 
+Both can be changed in *Menu › Table › Table info*. The loader writes them to the `.info` file of the table (`Version` and
+`ReleaseDate` in the section `Info`), and there they come before the table file, which itself stays unchanged. An empty entry
+shows the values of the table file again.
+
 Videos run at up to 60 fps, on Windows in step with the monitor. If there are several files of one kind, videos come before
 pictures and `mp4` before `f4v`/`flv`.
 
@@ -54,6 +58,7 @@ Your own key mapping in VPX is added to the fixed keys.
 | **P**, B (extra ball) | **choose a playlist** |
 | **Page up/down**, arrows across the wheel | **to the previous/next playlist** |
 | F | favorite on/off |
+| **M** | **show logo, flyer and help** of the table, also in *Menu › Table* |
 | Esc | one level back, quits on the top level |
 | **F10** during the game | **capture media**, stops a running capture |
 
@@ -69,6 +74,12 @@ The menu and the window for capturing media are operated with the mouse or these
 | Right Ctrl, arrow down | one row down |
 
 The tab bar lies above the first row.
+
+### Logo, flyer and help
+
+M shows the additional pictures of a table in full size. They lie in its `medias` folder like all other media, with the type in
+front of the name of the table file: `(Logo)`, `(Flyer)`, `(GameHelp)` or `(Help)`, `(GameInfo)` or `(Info)`, for example
+`(Flyer) <table file>.png`. More pages follow the type: `(Flyer 2)`. Left/right browses, Esc closes.
 
 ## Playlists
 

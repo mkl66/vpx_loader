@@ -22,6 +22,7 @@ pub enum Act {
     ListNext,
     Lists,
     Favorite,
+    Extras,
     Tree(Tree),
 }
 
@@ -51,7 +52,7 @@ impl Act {
 
 impl Act {
     fn repeats(self) -> bool {
-        !matches!(self, Act::Play | Act::Menu | Act::Back | Act::Lists | Act::Favorite | Act::Tree(Tree::New | Tree::Delete))
+        !matches!(self, Act::Play | Act::Menu | Act::Back | Act::Lists | Act::Favorite | Act::Extras | Act::Tree(Tree::New | Tree::Delete))
     }
 }
 
@@ -127,6 +128,7 @@ impl Input {
             (0x22, Act::ListNext),
             (0x50, Act::Lists),
             (0x46, Act::Favorite),
+            (0x4D, Act::Extras),
             (0x2D, Act::Tree(Tree::New)),
             (0x2E, Act::Tree(Tree::Delete)),
         ];

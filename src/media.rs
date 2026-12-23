@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError, channel, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 
 pub fn ffmpeg_command(ffmpeg: &Path) -> Command {
@@ -315,8 +315,18 @@ struct Jobs {
     ready: Condvar,
 }
 
+/// Change time and size of a file. A recording may replace a file under the same name.
+type Stamp = Option<(SystemTime, u64)>;
+
+fn stamp(p: &Path) -> Stamp {
+    let m = std::fs::metadata(p).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
 struct Still {
     tex: Option<Tex>,
+    /// State of the file when the picture was requested
+    stamp: Stamp,
     used: Instant,
     /// Only ordered ahead
     ahead: bool,
@@ -407,7 +417,7 @@ impl Media {
             }
             return s.tex.clone();
         }
-        self.stills.insert(key.clone(), Still { tex: None, used: Instant::now(), ahead: !now });
+        self.stills.insert(key.clone(), Still { tex: None, stamp: stamp(p), used: Instant::now(), ahead: !now });
         let mut list = self.jobs.list.lock().unwrap();
         let job = (key, self.ffmpeg.clone());
         if now { list.push(job) } else { list.insert(0, job) }
@@ -449,10 +459,19 @@ impl Media {
         self.videos.clear();
     }
 
-    /// Forgets failed pictures, for example after files have changed.
-    pub fn forget(&mut self) {
-        self.stills.retain(|_, s| s.tex.is_some());
+    /// Forgets failed pictures and those whose file has changed. true: a picture that was loaded is out of date
+    pub fn forget(&mut self) -> bool {
+        let mut old = vec![];
+        self.stills.retain(|k, s| {
+            let same = s.stamp == stamp(&k.0);
+            if !same {
+                old.push(k.0.clone());
+            }
+            same && s.tex.is_some()
+        });
+        self.videos.retain(|k, _| !old.contains(&k.0));
         self.animated.clear();
+        !old.is_empty()
     }
 
     pub fn end_frame(&mut self, ctx: &egui::Context) {
