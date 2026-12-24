@@ -6,6 +6,8 @@
 
 Frontend für Visual Pinball X 10.9, aufgebaut wie das eingebaute Frontend, dazu **Playlists** und **Loading-Videos**.
 
+![Tischauswahl, die Versionen eines Tisches und das Menü](assets/screenshots/loader_de.jpg)
+
 ## Start
 
 Das Paket für Windows oder Linux von der [Release-Seite](https://github.com/mkl66/vpx_loader/releases) laden, in einen
@@ -26,6 +28,10 @@ Darunter stehen die eigenen **Playlists**, in denen der Tisch vorkommt.
 Beides lässt sich unter *Menü › Tisch › Tabellen-Info* ändern. Der Loader schreibt es in die `.info` des Tisches (`Version`
 und `ReleaseDate` im Abschnitt `Info`). Dort hat es Vorrang vor der Tischdatei, die selbst unverändert bleibt. Ein leerer
 Eintrag zeigt wieder die Werte der Tischdatei.
+
+Liegen mehrere Tische in einem Ordner, hat jeder seine eigene `<Tischdatei>.info`, und Änderungen gelten nur für diesen Tisch.
+Fehlt die Datei, legt der Loader sie bei der ersten Änderung oder beim ersten Start an. VPX nähme sonst `<Ordner>.info` und
+zählte die Spiele dort.
 
 Videos laufen mit bis zu 60 Bildern/s, unter Windows im Takt des Monitors. Liegen mehrere Dateien einer Art vor, gehen Videos vor Bildern
 und `mp4` vor `f4v`/`flv`.
@@ -79,6 +85,17 @@ Die Registerleiste liegt über der ersten Zeile.
 M zeigt die zusätzlichen Bilder eines Tisches in voller Größe. Sie liegen wie alle Medien in seinem Ordner `medias`, mit der
 Art vor dem Namen der Tischdatei: `(Logo)`, `(Flyer)`, `(GameHelp)` oder `(Help)`, `(GameInfo)` oder `(Info)`, zum Beispiel
 `(Flyer) <Tischdatei>.png`. Weitere Seiten stehen hinter der Art: `(Flyer 2)`. Links/rechts blättert, Esc schließt.
+
+## Mehrere Tische in einem Ordner
+
+Liegen mehrere Versionen eines Tisches in einem Ordner, steht unter *Alle Tische* nur der **Haupttisch**, als Stapel mit der
+Anzahl. Enter öffnet ein zweites Rad mit allen Versionen. Der Haupttisch ist vorgewählt, ein zweites Enter startet ihn.
+Blättern wählt eine andere Version, Esc führt zurück.
+
+Haupttisch ist der Tisch, der wie sein Ordner heißt. *Menü › Tisch › Haupttisch des Ordners* legt einen anderen fest. Gibt
+es keinen, gilt der Ordner als Sammlung verschiedener Tische, und alle stehen einzeln da. In Favoriten, eigenen Playlists,
+*Zuletzt gespielt* und *Meistgespielt* steht jede Version für sich. Ein Filter zeigt die Gruppe, sobald eine Version passt.
+*Menü › Ansicht › Tische eines Ordners gruppieren* schaltet das Ganze ab.
 
 ## Playlists
 

@@ -13,7 +13,10 @@ pub struct Table {
     pub key: String,
     pub stem: String,
     pub folder: String,
+    /// The .info to read
     pub info: Option<PathBuf>,
+    /// Several tables lie in the folder, and this one has no .info of its own. VPX then uses the one of the folder.
+    pub borrows: bool,
     pub title: String,
     pub manufacturer: String,
     pub year: i32,
@@ -135,6 +138,29 @@ fn list(v: &Value) -> Vec<String> {
     }
 }
 
+/// The .info of a table: "<table>.info", otherwise "<folder>.info". The latter does not belong to the table alone if several
+/// tables (`stems`) lie in the folder. If it carries the name of another table, it is not even read.
+fn find_info(dir: &Path, stem: &str, folder: &str, stems: &[String]) -> (Option<PathBuf>, bool) {
+    let own = dir.join(format!("{stem}.info"));
+    if own.is_file() {
+        return (Some(own), false);
+    }
+    let shared = dir.join(format!("{folder}.info"));
+    if !shared.is_file() {
+        return (None, false);
+    }
+    let foreign = stems.iter().any(|s| s.to_lowercase() == folder.to_lowercase());
+    ((!foreign).then_some(shared), stems.len() > 1)
+}
+
+fn is_table(p: &Path) -> bool {
+    matches!(ext(p).as_str(), "vpx" | "vpz")
+}
+
+fn stems(tables: &[PathBuf]) -> Vec<String> {
+    tables.iter().filter_map(|p| Some(p.file_stem()?.to_string_lossy().into_owned())).collect()
+}
+
 fn read_info(path: &Path) -> Result<Value, String> {
     let s = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let s = s.trim_start_matches('\u{feff}');
@@ -147,7 +173,8 @@ fn read_info(path: &Path) -> Result<Value, String> {
 impl Table {
     pub fn load(path: &Path, root: &Path) -> Self {
         let dir = path.parent().unwrap_or(root);
-        Self::build(path, root, &list_files(&dir.join("medias")))
+        let tables: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| is_table(p)).collect();
+        Self::build(path, root, &list_files(&dir.join("medias")), &stems(&tables))
     }
 
     /// Version and release date: own entry, then the table file, then what else the .info says
@@ -162,15 +189,17 @@ impl Table {
         self.path.ancestors().nth(depth).unwrap_or(&self.path).to_path_buf()
     }
 
-    fn build(path: &Path, root: &Path, media: &[PathBuf]) -> Self {
+    fn build(path: &Path, root: &Path, media: &[PathBuf], stems: &[String]) -> Self {
         let dir = path.parent().unwrap_or(root);
         let s = |o: Option<&std::ffi::OsStr>| o.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let (stem, folder) = (s(path.file_stem()), s(dir.file_name()));
         let (title, manufacturer, year) = parse_name(&stem);
+        let (info, borrows) = find_info(dir, &stem, &folder, stems);
         let mut t = Self {
             path: path.to_path_buf(),
             key: path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('/', "\\"),
-            info: [&stem, &folder].iter().map(|n| dir.join(format!("{n}.info"))).find(|p| p.is_file()),
+            info,
+            borrows,
             media: find_media(media, &stem, &folder),
             title,
             manufacturer,
@@ -216,19 +245,44 @@ impl Table {
         self.media.get(&ty.to_lowercase())
     }
 
+    /// Path of the .info that belongs to this table alone, and its contents. A new one starts with what was shown so far.
+    fn own_info(&self) -> Result<(PathBuf, Value), String> {
+        let own = self.path.with_file_name(format!("{}.info", self.stem));
+        let path = match &self.info {
+            Some(p) if !self.borrows => p.clone(),
+            _ => own,
+        };
+        let from = if path.exists() { Some(&path) } else { self.info.as_ref().filter(|p| p.exists()) };
+        let v = from.map_or(Ok(json!({})), |p| read_info(p))?;
+        Ok((path, v))
+    }
+
+    /// Before the launch: gives the table its own .info, otherwise VPX would count its games in the one of another table.
+    pub fn claim_info(&mut self) -> Result<(), String> {
+        if !self.borrows {
+            return Ok(());
+        }
+        let (path, v) = self.own_info()?;
+        if path.exists() { Ok(()) } else { self.save_info(path, &v) }
+    }
+
     /// Changes one field of the .info. Everything else in the file is kept;
     /// an unreadable file is not touched.
     pub fn write_field(&mut self, section: &str, key: &str, value: Value) -> Result<(), String> {
-        let path = self.info.clone().unwrap_or_else(|| self.path.with_file_name(format!("{}.info", self.stem)));
-        let mut v = if path.exists() { read_info(&path)? } else { json!({}) };
+        let (path, mut v) = self.own_info()?;
         let root = v.as_object_mut().ok_or("not a JSON object")?;
         let sec = root.entry(section).or_insert_with(|| Value::Object(Map::new()));
         sec.as_object_mut().ok_or("section is not an object")?.insert(key.into(), value);
+        self.save_info(path, &v)
+    }
+
+    fn save_info(&mut self, path: PathBuf, v: &Value) -> Result<(), String> {
         let mut out = Vec::new();
         let fmt = serde_json::ser::PrettyFormatter::with_indent(b"\t");
-        serde::Serialize::serialize(&v, &mut serde_json::Serializer::with_formatter(&mut out, fmt)).map_err(|e| e.to_string())?;
+        serde::Serialize::serialize(v, &mut serde_json::Serializer::with_formatter(&mut out, fmt)).map_err(|e| e.to_string())?;
         write_atomic(&path, &String::from_utf8_lossy(&out)).map_err(|e| e.to_string())?;
         self.info = Some(path);
+        self.borrows = false;
         Ok(())
     }
 }
@@ -256,13 +310,14 @@ pub fn scan(roots: &[String]) -> Vec<Table> {
                     } else if !COMPANION.contains(&n.as_str()) {
                         stack.push(p);
                     }
-                } else if x == "vpx" || x == "vpz" {
+                } else if is_table(&p) {
                     tables.push(p);
                 }
             }
             if !tables.is_empty() {
                 let media = list_files(&dir.join("medias"));
-                out.extend(tables.iter().map(|p| Table::build(p, &root, &media)));
+                let stems = stems(&tables);
+                out.extend(tables.iter().map(|p| Table::build(p, &root, &media, &stems)));
             }
         }
     }
@@ -400,6 +455,58 @@ mod tests {
         std::fs::write(&info, "{kaputt").unwrap();
         assert!(v[0].write_field("User", "Favorite", json!(0)).is_err());
         assert_eq!(std::fs::read_to_string(&info).unwrap(), "{kaputt");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn every_table_has_its_own_info() {
+        let d = tmp("own");
+        // The .info carries the name of the first table
+        let a = d.join("Eins (Bally 1980)");
+        // The .info carries only the name of the folder
+        let b = d.join("Sammlung");
+        for (dir, names) in [(&a, ["Eins (Bally 1980)", "Zwei (Stern 1990)"]), (&b, ["Drei (Bally 1981)", "Vier (Stern 1991)"])] {
+            std::fs::create_dir_all(dir).unwrap();
+            for n in names {
+                std::fs::write(dir.join(format!("{n}.vpx")), "").unwrap();
+            }
+            let folder = dir.file_name().unwrap().to_string_lossy();
+            std::fs::write(dir.join(format!("{folder}.info")), r#"{"Info":{"Title":"Aus der Datei"},"VPX":{"RunCount":7}}"#).unwrap();
+        }
+        // A single table keeps using the .info of its folder
+        let c = d.join("Allein");
+        std::fs::create_dir_all(&c).unwrap();
+        std::fs::write(c.join("Fuenf.vpx"), "").unwrap();
+        std::fs::write(c.join("Allein.info"), "{}").unwrap();
+
+        let find = |n: &str| scan(&[d.to_string_lossy().into()]).into_iter().find(|t| t.stem.starts_with(n)).unwrap();
+        let before = |p: &Path| std::fs::read_to_string(p).unwrap();
+        let (fa, fb) = (a.join("Eins (Bally 1980).info"), b.join("Sammlung.info"));
+        let (ta, tb) = (before(&fa), before(&fb));
+
+        let mut zwei = find("Zwei");
+        assert_eq!((zwei.title.as_str(), zwei.play_count), ("Zwei", 0));
+        zwei.write_field("Info", "Version", json!("2")).unwrap();
+        assert_eq!(before(&fa), ta);
+        assert_eq!((find("Zwei").own_version, find("Eins").own_version), ("2".into(), String::new()));
+
+        // Shared by several tables: what it says stays, the change does not reach the others
+        let mut drei = find("Drei");
+        assert_eq!((drei.title.as_str(), drei.play_count), ("Aus der Datei", 7));
+        drei.write_field("User", "Favorite", json!(1)).unwrap();
+        assert_eq!(before(&fb), tb);
+        let (drei, mut vier) = (Table::load(&drei.path, &d), find("Vier"));
+        assert_eq!((drei.favorite, drei.play_count, vier.favorite), (true, 7, false));
+        vier.claim_info().unwrap();
+        assert!(b.join("Vier (Stern 1991).info").is_file());
+
+        let mut fuenf = find("Fuenf");
+        fuenf.claim_info().unwrap();
+        fuenf.write_field("User", "Favorite", json!(1)).unwrap();
+        assert!(!c.join("Fuenf.info").exists() && find("Fuenf").favorite);
+        // The first table owns its file
+        find("Eins").claim_info().unwrap();
+        assert_eq!(before(&fa), ta);
         std::fs::remove_dir_all(d).unwrap();
     }
 

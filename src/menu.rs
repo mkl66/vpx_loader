@@ -62,6 +62,8 @@ pub enum Opt {
     Language,
     CaptureKey,
     Rating,
+    Group,
+    MainTable,
     ListSorted(u32),
 }
 
@@ -281,6 +283,9 @@ impl App {
                 let extras = crate::extras::files(t);
                 let names = extras.iter().map(|e| e.0).collect::<Vec<_>>().join(", ");
                 v.push(row(tr("Logo, Flyer, Hilfe anzeigen", "Show logo, flyer, help"), if extras.is_empty() { "–".into() } else { format!("{names} ›") }, Cmd::Extras));
+                if let Some(main) = self.main_table_row() {
+                    v.push(row(tr("Haupttisch des Ordners", "Main table of the folder"), main, Cmd::Set(Opt::MainTable)));
+                }
                 v.push(row(tr("Im Live-Editor öffnen", "Edit in live editor"), "", Cmd::Edit));
                 v.push(row(tr("Tische neu suchen", "Rescan tables"), self.tables.len().to_string(), Cmd::Rescan));
             }
@@ -391,6 +396,7 @@ impl App {
                 v.push(row(tr("Sortierung", "Sort by"), sort_name(c.sort), Cmd::Set(Opt::Sort)));
                 v.push(row(tr("Richtung", "Direction"), if c.sort_ascending { tr("aufsteigend", "ascending") } else { tr("absteigend", "descending") }, Cmd::Set(Opt::Ascending)));
                 v.push(row(tr("The/A/An ignorieren", "Ignore The/A/An"), on_off(c.ignore_articles), Cmd::Set(Opt::Articles)));
+                v.push(row(tr("Tische eines Ordners gruppieren", "Group tables of a folder"), on_off(c.group_tables), Cmd::Set(Opt::Group)));
                 let theme = if c.theme.is_empty() { "base" } else { &c.theme };
                 v.push(row("Theme", theme, Cmd::Set(Opt::Theme)));
                 let delay = if c.jukebox_delay == 0 { tr("aus", "off").to_string() } else { format!("{} s", c.jukebox_delay) };
@@ -700,7 +706,7 @@ impl App {
     fn run(&mut self, ctx: &egui::Context, cmd: Cmd, d: i32) {
         match cmd {
             Cmd::None => {}
-            Cmd::Play => self.play(),
+            Cmd::Play => self.enter(),
             Cmd::Favorite => self.toggle_favorite(),
             Cmd::Edit => {
                 let t = self.selected().map(|t| t.path.clone());
@@ -964,6 +970,8 @@ impl App {
             }
             Opt::Ascending => self.cfg.sort_ascending ^= true,
             Opt::Articles => self.cfg.ignore_articles ^= true,
+            Opt::Group => self.cfg.group_tables ^= true,
+            Opt::MainTable => self.change_main_table(d),
             Opt::Theme => {
                 let names: Vec<String> = self.themes.iter().map(|t| t.0.clone()).collect();
                 let now = if self.cfg.theme.is_empty() { "base".to_string() } else { self.cfg.theme.clone() };

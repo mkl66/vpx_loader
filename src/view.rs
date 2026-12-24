@@ -23,7 +23,7 @@ const MAKER: &str = "{manufacturer}{#year}{#manufacturer} {/manufacturer}({year}
 
 /// Label of a wheel cell
 #[derive(PartialEq)]
-enum Label {
+pub enum Label {
     None,
     /// in the middle of an empty wheel
     Center,
@@ -218,12 +218,17 @@ impl App {
         let table = self.shown();
         let w = self.theme.aspect * screen.height();
         let x0 = screen.center().x - w / 2.0;
+        let grouped = self.group.is_some() && self.session.is_none();
         let mut elements = std::mem::take(&mut self.theme.elements);
         for e in elements.iter_mut().filter(|e| e.visible) {
             if self.jukebox && !e.attract {
                 continue;
             }
             if self.jukebox && self.cfg.jukebox_hide_overlays && matches!(&e.kind, Kind::Media { source: Source::File(f), .. } if f.extension().is_some_and(|x| x == "webm")) {
+                continue;
+            }
+            // The wheel of the group takes the place of the main wheel
+            if grouped && matches!(e.kind, Kind::Wheel(_) | Kind::List(_)) {
                 continue;
             }
             let [x, y, rw, rh] = e.rect;
@@ -235,6 +240,9 @@ impl App {
             self.draw_element(ctx, ui, &p, e, r, screen, table.as_ref(), swallow_mouse);
         }
         self.theme.elements = elements;
+        if grouped {
+            self.draw_group(ctx, ui, screen, unit(screen), swallow_mouse);
+        }
         self.preload(ctx, screen);
         if self.tables.is_empty() {
             let u = unit(screen);
@@ -297,7 +305,11 @@ impl App {
         }
         let dim = (screen.width().max(screen.height()) * ctx.pixels_per_point()) as u32;
         for d in [1, -1, 2, -2, 3, -3] {
-            let Item::Table(t) = self.view[(self.sel as i32 + d).rem_euclid(n) as usize] else { continue };
+            let near = match &self.group {
+                Some(g) => self.tables.iter().position(|t| t.path == g.paths[(g.sel as i32 + d).rem_euclid(g.paths.len() as i32) as usize]).map(Item::Table),
+                None => self.view.get((self.sel as i32 + d).rem_euclid(n) as usize).copied(),
+            };
+            let Some(Item::Table(t)) = near else { continue };
             for ty in ["playfield", "backglass"].into_iter().chain(self.outputs.iter().map(|o| o.media)) {
                 if let Some(f) = self.tables[t].media(ty) {
                     self.media.preload(f, dim);
@@ -344,6 +356,10 @@ impl App {
             }
         };
         let mut text = format!("**Version:** {version}\n**{}:** {date}", tr("Erschienen", "Released"));
+        let n = self.place().map_or(0, |i| self.members(i).len());
+        if n > 0 && self.group.is_none() {
+            text += &format!("\n**{n} {}**", tr("Versionen im Ordner", "versions in the folder"));
+        }
         let lists = self.playlists.containing(&t.key);
         if !lists.is_empty() {
             text += &format!("\n**Playlists:** {}", lists.join(", "));
@@ -370,7 +386,7 @@ impl App {
         if about_table {
             color = Color32::from_gray(240);
             if main_info {
-                size = size.max(0.019 * h);
+                size = (size * 0.85).max(0.016 * h);
                 // After the line with manufacturer and year, otherwise at the end
                 let at = s.markdown.split('\n').position(|l| l.contains("{manufacturer}")).map(|_| expand(MAKER, &|k| placeholder(t, k)));
                 let extra = self.detail_lines(t);
@@ -404,7 +420,8 @@ impl App {
                     _ => None,
                 };
                 if let Some(tex) = file.and_then(|f| self.table_media(ctx, &f, screen)) {
-                    let s = tex.size() * (r.width() / tex.size().x).min(1.0);
+                    // A logo in place of the name takes up at most half the screen
+                    let s = tex.size() * (r.width().min(screen.width() / 2.0) / tex.size().x).min(1.0);
                     blocks.push((y, Block::Image(tex, s)));
                     width = width.max(s.x);
                     y += s.y + size * 0.3;
@@ -447,7 +464,7 @@ impl App {
         if about_table {
             let v = if main_info { pad[1] } else { 0.0 };
             let area = Rect::from_min_size(r.min, vec2(width, y)).expand2(vec2(pad[0], v));
-            p.rect_filled(area.intersect(outer.expand2(vec2(0.0, pad[1]))), 0.008 * h, Color32::from_black_alpha(205));
+            p.rect_filled(area.intersect(outer.expand2(vec2(0.0, pad[1]))), 0.008 * h, Color32::from_black_alpha(140));
         }
         let p = p.with_clip_rect(r.expand(1.0).intersect(p.clip_rect()));
         for (y, b) in blocks {
@@ -466,7 +483,7 @@ impl App {
     }
 
     /// Picture of a wheel cell and where its name stands. Only the resting selection is animated.
-    fn wheel_tex(&mut self, ctx: &egui::Context, i: Item, animate: bool) -> (Option<Tex>, Label) {
+    pub fn wheel_tex(&mut self, ctx: &egui::Context, i: Item, animate: bool) -> (Option<Tex>, Label) {
         let own = if let Item::Table(t) = i { self.tables[t].media("wheel").cloned() } else { self.own_wheel(i) };
         if let Some(f) = own {
             let t = if animate { self.media.moving(ctx, &f, WHEEL_DIM).or_else(|| self.media.still(&f, WHEEL_DIM)) } else { self.media.still(&f, WHEEL_DIM) };
@@ -527,8 +544,13 @@ impl App {
             let alpha = 1.0 - (1.0 - s.alpha) * off.abs().min(1.0);
             let tint = Color32::WHITE.gamma_multiply(alpha);
             let size = tex.as_ref().map_or(vec2(max.x.min(max.y * 1.6), max.y * 0.6), |t| fit_size(t.size(), max, false));
+            let several = self.members(i).len();
+            Self::draw_stack(p, tex.as_ref().map(|t| t.full.id()), center, size, deg, several, alpha);
             if let Some(t) = &tex {
                 draw_rotated(p, t.full.id(), center, size, deg, tint);
+            }
+            if several > 0 {
+                Self::draw_count(p, center, size, several, alpha);
             }
             if label == Label::Banner && tex.is_some() {
                 // As large as possible, but not wider than the plate
@@ -543,7 +565,8 @@ impl App {
                 p.galley(center - vec2(0.0, g.size().y / 2.0), g, tint);
             }
             if matches!(i, Item::Table(t) if self.tables[t].favorite) {
-                let c = center + vec2(size.x * 0.42, -size.y * 0.42);
+                // The number of tables has the right corner
+                let c = center + vec2(size.x * if several > 0 { -0.42 } else { 0.42 }, -size.y * 0.42);
                 p.text(c, Align2::CENTER_CENTER, "★", font((size.y * 0.16).clamp(10.0, 32.0)), ACCENT.gamma_multiply(alpha));
             }
             cells.push((k, Rect::from_center_size(center, size)));
@@ -597,6 +620,7 @@ impl App {
             let name = match self.view[v] {
                 Item::Back => format!("‹ {}", self.item_name(Item::Back)),
                 i @ Item::List(_) => format!("› {}", self.item_name(i)),
+                i if !self.members(i).is_empty() => format!("{}  ({})", self.item_name(i), self.members(i).len()),
                 i => self.item_name(i),
             };
             p.text(rr.left_center() + vec2(size * 0.5, 0.0), Align2::LEFT_CENTER, name, FontId::new(size, self.family(&f.file)), c);
@@ -624,7 +648,9 @@ impl App {
         let filter = if self.cfg.filter == crate::config::Filter::None || self.playlists.active == Active::Home { "" } else { tr(" · gefiltert", " · filtered") };
         let left = format!("♫ {name}{count}{filter}");
         let lr = p.text(bar.left_center() + vec2(12.0 * u, 0.0), Align2::LEFT_CENTER, left, font(15.0 * u), ACCENT);
-        let (long, short) = if matches!(self.item(), Some(Item::Table(_))) {
+        let (long, short) = if self.group.is_some() {
+            (tr("Enter Spielen   ←→ Version   F10 Menü   F Favorit   Esc Zurück", "Enter Play   ←→ Version   F10 Menu   F Favorite   Esc Back"), tr("Enter Spielen   Esc Zurück", "Enter Play   Esc Back"))
+        } else if matches!(self.item(), Some(Item::Table(_))) {
             (
                 tr("Enter Spielen   F10 Menü   P Playlists   Bild↑↓ Liste   F Favorit   Esc Zurück", "Enter Play   F10 Menu   P Playlists   PgUp/Dn List   F Favorite   Esc Back"),
                 tr("Enter Spielen   F10 Menü   Esc Zurück", "Enter Play   F10 Menu   Esc Back"),

@@ -6,6 +6,7 @@ mod capture;
 mod config;
 mod details;
 mod extras;
+mod groups;
 mod input;
 mod launcher;
 mod library;

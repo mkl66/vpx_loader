@@ -27,6 +27,13 @@ const SCREENS: [(&str, &str); 4] = [
     ("ScoreView", "Visual Pinball Score View"),
     ("Topper", "Visual Pinball Topper"),
 ];
+/// Since 22 December 2026 VPX names the playfield window after the table: "Table - Visual Pinball"
+const TABLE_TITLE: &str = " - Visual Pinball";
+
+/// Does the window with this title show the medium?
+fn shows(medium: &str, expected: &str, title: &str) -> bool {
+    title == expected || medium == "Playfield" && title.ends_with(TABLE_TITLE)
+}
 /// Keys to choose from (F4 to F10); VPX uses F1, F3, F11 and F12 itself
 pub const KEYS: [i32; 8] = [0, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79];
 /// Seconds to choose from; 0: until the key is pressed
@@ -405,7 +412,7 @@ impl App {
         let screens: Vec<Screen> = SCREENS
             .iter()
             .filter_map(|(medium, title)| {
-                let win = windows.iter().find(|w| win::title(w.0) == *title)?.0;
+                let win = windows.iter().find(|w| shows(medium, title, &win::title(w.0)))?.0;
                 Some(Screen { medium, win, on: self.cfg.capture_screens.iter().any(|c| c == medium) })
             })
             .collect();
@@ -738,6 +745,17 @@ mod tests {
         assert_eq!(names("Playfield", true), ["(Playfield) A.mp4"]);
         assert_eq!(names("Playfield", false), ["(Playfield) A.mp4", "(Playfield) A.f4v", "(Playfield) A.png"]);
         assert!(names("Topper", false).is_empty());
+    }
+
+    #[test]
+    fn finds_the_windows_of_old_and_new_vpx() {
+        let find = |t: &str| SCREENS.iter().filter(|s| shows(s.0, s.1, t)).map(|s| s.0).collect::<Vec<_>>();
+        assert_eq!(find("Visual Pinball Player"), ["Playfield"]);
+        assert_eq!(find("Attack from Mars (Bally 1995) - Visual Pinball"), ["Playfield"]);
+        assert_eq!(find("Attack from Mars (Bally 1995)* - Visual Pinball"), ["Playfield"]);
+        assert_eq!(find("Visual Pinball Backglass"), ["Backglass"]);
+        assert_eq!(find("Visual Pinball Score View"), ["ScoreView"]);
+        assert!(find("Visual Pinball").is_empty() && find("").is_empty());
     }
 
     #[test]

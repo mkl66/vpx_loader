@@ -68,8 +68,8 @@ pub fn windows_of(pid: u32) -> Vec<(HWND, String)> {
 }
 
 pub fn title(h: HWND) -> String {
-    let mut buf = [0u16; 256];
-    let n = unsafe { GetWindowTextW(h, buf.as_mut_ptr(), 256) }.max(0) as usize;
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(h, buf.as_mut_ptr(), 512) }.max(0) as usize;
     String::from_utf16_lossy(&buf[..n])
 }
 

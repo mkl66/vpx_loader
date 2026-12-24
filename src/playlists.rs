@@ -466,6 +466,16 @@ impl Playlists {
             Active::Home | Active::Root => vec![],
             Active::All | Active::Favorites => {
                 let mut v = pick(&|t| a == Active::All || t.favorite);
+                if a == Active::All {
+                    // Of a group only the main table, as soon as one of its tables passes the filter
+                    for g in crate::groups::groups(tables, cfg) {
+                        let n = v.len();
+                        v.retain(|i| !g.contains(i));
+                        if v.len() < n {
+                            v.push(g[0]);
+                        }
+                    }
+                }
                 v.sort_by(|x, y| order(x, y, cfg.sort, cfg.sort_ascending));
                 v
             }

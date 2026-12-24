@@ -96,6 +96,10 @@ pub struct Config {
     pub sort_ascending: bool,
     pub ignore_articles: bool,
     pub filter: Filter,
+    /// Several tables in one folder take one place in "All tables"
+    pub group_tables: bool,
+    /// Keys of the main tables that are not named like their folder
+    pub main_tables: Vec<String>,
     pub jukebox_delay: u32,
     pub jukebox_period: u32,
     pub jukebox_hide_overlays: bool,
@@ -138,6 +142,8 @@ impl Default for Config {
             sort_ascending: true,
             ignore_articles: false,
             filter: Filter::None,
+            group_tables: true,
+            main_tables: vec![],
             jukebox_delay: 120,
             jukebox_period: 10,
             jukebox_hide_overlays: true,

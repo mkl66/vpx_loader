@@ -3,6 +3,7 @@
 use crate::Args;
 use crate::audio::{Audio, Sound};
 use crate::capture::Capture;
+use crate::groups::Group;
 use crate::config::{self, Config, Ini, tr};
 use crate::details::DetailCache;
 use crate::input::{Act, Input};
@@ -56,6 +57,10 @@ pub struct App {
     /// Places in the wheel: back, playlists and tables (index into `tables`)
     pub view: Vec<Item>,
     pub sel: usize,
+    /// Tables that share a folder, the main table first
+    pub groups: Vec<Vec<usize>>,
+    /// The open wheel of such a group
+    pub group: Option<Group>,
     /// Rest of the wheel movement in cells, runs towards 0
     pub anim: f32,
     pub playlists: Playlists,
@@ -157,6 +162,8 @@ impl App {
             tables: vec![],
             view: vec![],
             sel: 0,
+            groups: vec![],
+            group: None,
             anim: 0.0,
             playlists,
             loading_index: HashMap::new(),
@@ -257,7 +264,8 @@ impl App {
     /// Remembers the selected table and its list. While the wheel stands on a list, the last table stays remembered,
     /// because Esc first leads upwards before it quits.
     fn remember(&mut self) {
-        let Some(t) = self.selected() else { return };
+        let Some(Item::Table(i)) = self.place() else { return };
+        let Some(t) = self.tables.get(i) else { return };
         let (table, list) = (t.path.to_string_lossy().into_owned(), self.playlists.id(self.playlists.active));
         if self.cfg.last_table != table || self.cfg.last_playlist != list {
             (self.cfg.last_table, self.cfg.last_playlist) = (table, list);
@@ -410,7 +418,13 @@ impl App {
         }
     }
 
+    /// What is selected: the place in the wheel or the table in the open group
     pub fn item(&self) -> Option<Item> {
+        self.in_group().or_else(|| self.place())
+    }
+
+    /// The selected place in the main wheel
+    pub fn place(&self) -> Option<Item> {
         self.view.get(self.sel).copied()
     }
 
@@ -493,7 +507,7 @@ impl App {
     }
 
     fn keep(&self) -> Keep {
-        match self.item() {
+        match self.place() {
             // Before the first scan there is only the table of the last session
             Some(i) if !self.tables.is_empty() => match i {
                 Item::Table(t) => Keep::Table(self.tables[t].path.clone()),
@@ -511,11 +525,17 @@ impl App {
 
     fn refresh_to(&mut self, keep: &Keep) {
         self.view = self.playlists.items(self.playlists.active, &self.tables, &self.cfg);
+        self.groups = crate::groups::groups(&self.tables, &self.cfg);
         self.preview = None;
         let pos = self.view.iter().position(|i| match (keep, i) {
             (Keep::Table(p), Item::Table(t)) => self.tables[*t].path == *p,
             (Keep::Place(k), i) => k == i,
             _ => false,
+        });
+        // A table that is not in the list itself may belong to a group
+        let pos = pos.or_else(|| {
+            let Keep::Table(p) = keep else { return None };
+            self.view.iter().position(|i| self.members(*i).iter().any(|t| self.tables[*t].path == *p))
         });
         if pos.is_none() || pos != Some(self.sel) {
             self.sel_since = Instant::now();
@@ -523,6 +543,7 @@ impl App {
         // Without a match, rather go to the first content than to "Back"
         let first = (self.view.first() == Some(&Item::Back)) as usize;
         self.sel = pos.unwrap_or(self.sel.max(first).min(self.view.len().saturating_sub(1)));
+        self.refresh_group();
     }
 
     /// After files have changed: drops outdated pictures, also those still shown
@@ -564,9 +585,10 @@ impl App {
         self.show_list(self.playlists.up(from), &Keep::Place(Item::List(from)));
     }
 
-    /// Enter in the wheel: start the table, enter the playlist or go back
+    /// Enter in the wheel: start the table, open its group, enter the playlist or go back
     pub fn enter(&mut self) {
         match self.item() {
+            Some(Item::Table(_)) if self.open_group() => {}
             Some(Item::Back) => self.go_up(),
             Some(Item::List(a)) => self.open_list(a),
             _ => self.play(),
@@ -583,6 +605,7 @@ impl App {
 
     fn show_list(&mut self, a: Active, keep: &Keep) {
         self.playlists.active = a;
+        self.group = None;
         self.sel = 0;
         self.refresh_to(keep);
         self.anim = 0.0;
@@ -597,10 +620,15 @@ impl App {
     }
 
     pub fn nav(&mut self, d: i32) {
-        if self.view.len() < 2 {
+        // An open group moves instead of the main wheel
+        let (sel, n) = match &mut self.group {
+            Some(g) => (&mut g.sel, g.paths.len()),
+            None => (&mut self.sel, self.view.len()),
+        };
+        if n < 2 {
             return;
         }
-        self.sel = (self.sel as i32 + d).rem_euclid(self.view.len() as i32) as usize;
+        *sel = (*sel as i32 + d).rem_euclid(n as i32) as usize;
         self.anim = (self.anim + d as f32).clamp(-6.0, 6.0);
         self.sel_since = Instant::now();
         self.fire(if d < 0 { Trigger::NavLeft } else { Trigger::NavRight });
@@ -668,6 +696,12 @@ impl App {
         {
             self.toast(format!("{}: {}", tr("Tisch nicht gefunden", "Table not found"), t.display()));
             return false;
+        }
+        if let Some(p) = &table
+            && let Some(t) = self.tables.iter_mut().find(|t| t.path == *p)
+            && let Err(e) = t.claim_info()
+        {
+            self.toast(format!(".info: {e}"));
         }
         self.menu = None;
         self.jukebox = false;
@@ -841,6 +875,7 @@ impl App {
         self.oneshots.clear();
         self.last_input = Instant::now();
         self.sel_since = Instant::now();
+        self.close_group();
         if let Some(p) = s.table {
             self.reload_table(&p);
         }
@@ -855,6 +890,9 @@ impl App {
         }
         if self.menu.is_some() {
             return self.menu_input(ctx, a);
+        }
+        if self.group_input(a) {
+            return;
         }
         let vertical = self.theme.elements.iter().any(|e| matches!(&e.kind, Kind::Wheel(w) if w.vertical) || matches!(e.kind, Kind::List(_)));
         match a {
@@ -907,6 +945,7 @@ impl App {
         let with_media = |t: &Table| ["playfield", "backglass", "gamehelp"].iter().any(|m| t.media.contains_key(*m));
         let shown: Vec<PathBuf> =
             self.view.iter().filter_map(|i| if let Item::Table(t) = i { Some(&self.tables[*t]) } else { None }).filter(|t| with_media(t)).map(|t| t.path.clone()).collect();
+        self.close_group();
         if shown.len() < 2 {
             self.jukebox = false;
             self.last_input = Instant::now();

@@ -6,6 +6,8 @@
 
 Frontend for Visual Pinball X 10.9, built like the embedded frontend, plus **playlists** and **loading videos**.
 
+![Table selection, the versions of a table and the menu](assets/screenshots/loader_en.jpg)
+
 ## Getting started
 
 Download the package for Windows or Linux from the [release page](https://github.com/mkl66/vpx_loader/releases), unpack it
@@ -27,6 +29,9 @@ author has not entered a release date, it says "unknown" together with the date 
 Both can be changed in *Menu › Table › Table info*. The loader writes them to the `.info` file of the table (`Version` and
 `ReleaseDate` in the section `Info`), and there they come before the table file, which itself stays unchanged. An empty entry
 shows the values of the table file again.
+
+If several tables lie in one folder, each has its own `<table file>.info`, and changes only apply to that table. If the file is
+missing, the loader creates it at the first change or launch. Otherwise VPX would use `<folder>.info` and count the games there.
 
 Videos run at up to 60 fps, on Windows in step with the monitor. If there are several files of one kind, videos come before
 pictures and `mp4` before `f4v`/`flv`.
@@ -80,6 +85,17 @@ The tab bar lies above the first row.
 M shows the additional pictures of a table in full size. They lie in its `medias` folder like all other media, with the type in
 front of the name of the table file: `(Logo)`, `(Flyer)`, `(GameHelp)` or `(Help)`, `(GameInfo)` or `(Info)`, for example
 `(Flyer) <table file>.png`. More pages follow the type: `(Flyer 2)`. Left/right browses, Esc closes.
+
+## Several tables in one folder
+
+If several versions of a table lie in one folder, *All tables* only shows the **main table**, as a stack with the number of
+versions. Enter opens a second wheel with all of them. The main table is selected, so a second Enter launches it. Browsing
+selects another version, and Esc leads back.
+
+The main table is the one named like its folder. *Menu › Table › Main table of the folder* chooses another one. Without a main
+table, the folder counts as a collection of different tables, and all of them are listed. In the favorites, your own playlists,
+*Recently played* and *Most played*, every version stands for itself. A filter shows the group as soon as one version matches.
+*Menu › View › Group tables of a folder* turns all of this off.
 
 ## Playlists
 
