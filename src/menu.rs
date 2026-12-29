@@ -47,6 +47,7 @@ pub enum Opt {
     Ascending,
     Articles,
     Theme,
+    PlayfieldFit,
     LoadOn,
     LoadSound,
     LoadVolume,
@@ -230,6 +231,14 @@ fn file_name(p: &std::path::Path) -> String {
     p.file_name().unwrap_or_default().to_string_lossy().into()
 }
 
+fn fit_name(f: Fit) -> &'static str {
+    match f {
+        Fit::Contain => tr("ganz sichtbar", "fit"),
+        Fit::Cover => tr("füllend", "fill"),
+        Fit::Stretch => tr("gestreckt", "stretch"),
+    }
+}
+
 /// Next entry of a choice, in a circle
 fn cycle<T: PartialEq + Clone>(all: &[T], now: &T, d: i32) -> Option<T> {
     let i = all.iter().position(|x| x == now).map_or(0, |i| (i as i32 + d).rem_euclid(all.len() as i32) as usize);
@@ -399,6 +408,8 @@ impl App {
                 v.push(row(tr("Tische eines Ordners gruppieren", "Group tables of a folder"), on_off(c.group_tables), Cmd::Set(Opt::Group)));
                 let theme = if c.theme.is_empty() { "base" } else { &c.theme };
                 v.push(row("Theme", theme, Cmd::Set(Opt::Theme)));
+                let fit = c.playfield_fit.map_or(tr("wie Theme", "as theme"), fit_name);
+                v.push(row(tr("Playfield-Darstellung", "Playfield scaling"), fit, Cmd::Set(Opt::PlayfieldFit)));
                 let delay = if c.jukebox_delay == 0 { tr("aus", "off").to_string() } else { format!("{} s", c.jukebox_delay) };
                 v.push(row(tr("Jukebox startet nach", "Jukebox starts after"), delay, Cmd::Set(Opt::JukeDelay)));
                 v.push(row(tr("Jukebox: Zeit je Tisch", "Jukebox: time per table"), format!("{} s", c.jukebox_period), Cmd::Set(Opt::JukePeriod)));
@@ -408,12 +419,7 @@ impl App {
                 v.push(row(tr("Loading-Video zeigen", "Show loading video"), on_off(c.loading_video), Cmd::Set(Opt::LoadOn)));
                 v.push(row(tr("Ton des Videos", "Video sound"), on_off(c.loading_sound), Cmd::Set(Opt::LoadSound)));
                 v.push(row(tr("Lautstärke", "Volume"), format!("{} %", c.loading_volume), Cmd::Set(Opt::LoadVolume)));
-                let fit = match c.loading_fit {
-                    Fit::Contain => tr("ganz sichtbar", "fit"),
-                    Fit::Cover => tr("füllend", "fill"),
-                    Fit::Stretch => tr("gestreckt", "stretch"),
-                };
-                v.push(row(tr("Darstellung", "Scaling"), fit, Cmd::Set(Opt::LoadFit)));
+                v.push(row(tr("Darstellung", "Scaling"), fit_name(c.loading_fit), Cmd::Set(Opt::LoadFit)));
                 v.push(row(tr("Ladefortschritt anzeigen", "Show loading progress"), on_off(c.loading_progress), Cmd::Set(Opt::LoadProgress)));
                 v.push(row(tr("Mindestdauer", "Minimum time"), format!("{} s", c.loading_min_secs), Cmd::Set(Opt::LoadMin)));
                 let fb = PathBuf::from(&c.loading_fallback);
@@ -979,6 +985,10 @@ impl App {
                     self.cfg.theme = n;
                     self.reload_theme(ctx);
                 }
+            }
+            Opt::PlayfieldFit => {
+                let all = [None, Some(Fit::Stretch), Some(Fit::Contain), Some(Fit::Cover)];
+                self.cfg.playfield_fit = cycle(&all, &self.cfg.playfield_fit, d).unwrap_or(None);
             }
             Opt::LoadOn => self.cfg.loading_video ^= true,
             Opt::LoadSound => self.cfg.loading_sound ^= true,

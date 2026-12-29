@@ -3,7 +3,7 @@
 use crate::app::App;
 use crate::config::tr;
 use crate::input::Act;
-use crate::library::Table;
+use crate::library::{PAGES, Table};
 use crate::media::{draw_rotated, fit_size};
 use crate::view::font;
 use eframe::egui::{self, Align2, Color32, Rect, Sense, vec2};
@@ -11,8 +11,7 @@ use std::path::PathBuf;
 
 /// The kind of a media type. Several pages such as "(Flyer 2)" belong to the same kind.
 fn kind(ty: &str) -> Option<usize> {
-    const KINDS: [&[&str]; 4] = [&["logo"], &["flyer"], &["gamehelp", "help"], &["gameinfo", "info"]];
-    KINDS.iter().position(|k| k.iter().any(|n| ty.starts_with(n)))
+    PAGES.iter().position(|k| ty.starts_with(k))
 }
 
 /// Name and file of every additional picture, sorted by kind
@@ -92,10 +91,10 @@ mod tests {
     #[test]
     fn order_of_the_pictures() {
         let mut t = Table::default();
-        for ty in ["wheel", "help", "flyer 2", "flyer", "logo", "loading", "playfield", "gameinfo"] {
+        for ty in ["wheel", "gamehelp help", "gamehelp", "help", "flyer 2", "flyer", "logo", "loading", "playfield", "gameinfo"] {
             t.media.insert(ty.into(), PathBuf::from(ty));
         }
         let v: Vec<String> = files(&t).into_iter().map(|f| f.1.to_string_lossy().into_owned()).collect();
-        assert_eq!(v, ["logo", "flyer", "flyer 2", "help", "gameinfo"]);
+        assert_eq!(v, ["logo", "flyer", "flyer 2", "gamehelp", "gamehelp help", "gameinfo"]);
     }
 }

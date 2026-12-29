@@ -68,8 +68,8 @@ impl Fade {
         self.since = Some(Instant::now());
     }
 
-    /// The pictures from bottom to top with their opacity
-    fn layers(&mut self) -> Vec<(Tex, f32)> {
+    /// The pictures from bottom to top with their opacity. `full`: every picture fills the whole area
+    fn layers(&mut self, full: bool) -> Vec<(Tex, f32)> {
         let x = self.since.map_or(1.0, |s| (s.elapsed().as_secs_f32() / FADE).min(1.0));
         let a = x * x * (3.0 - 2.0 * x);
         if a >= 1.0 {
@@ -77,7 +77,7 @@ impl Fade {
         }
         // Pictures of the same shape cover each other; the lower one then stays fully opaque, otherwise it would get dark in between
         let same = |o: &Tex| self.now.as_ref().is_some_and(|n| ((n.1.size().x / n.1.size().y) / (o.size().x / o.size().y) - 1.0).abs() < 0.03);
-        let old = self.old.clone().map(|o| (o.clone(), if same(&o) { 1.0 } else { 1.0 - a }));
+        let old = self.old.clone().map(|o| (o.clone(), if full || same(&o) { 1.0 } else { 1.0 - a }));
         old.into_iter().chain(self.now.clone().map(|n| (n.1, a))).collect()
     }
 }
@@ -261,6 +261,13 @@ impl App {
     fn draw_element(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, p: &Painter, e: &Element, r: Rect, screen: Rect, table: Option<&Table>, swallow: bool) {
         match &e.kind {
             Kind::Media { source, cover, blur, rotation } => {
+                // The own setting only counts for real playfields, not for a backglass in their place
+                let own = self.cfg.playfield_fit.filter(|_| {
+                    !*blur && matches!(source, Source::Table(ty) if ty.eq_ignore_ascii_case("playfield")) && table.is_some_and(|t| t.media("playfield").is_some())
+                });
+                let fit = own.unwrap_or(if *cover { Fit::Cover } else { Fit::Contain });
+                // Where the theme fills the area, a blurred copy fills the border
+                let border = own == Some(Fit::Contain) && *cover;
                 let layers = match source {
                     Source::File(f) => self.media.moving(ctx, f, (r.width().max(r.height()) as u32).min(2560)).map(|t| (t, 1.0)).into_iter().collect(),
                     Source::Table(ty) => {
@@ -272,11 +279,14 @@ impl App {
                             });
                             m.cloned()
                         });
-                        self.faded(ctx, format!("{ty}{blur}"), file, screen)
+                        self.faded(ctx, format!("{ty}{blur}"), file, screen, own.is_some() && (border || fit != Fit::Contain))
                     }
                 };
                 for (t, alpha) in layers {
-                    draw_media(p, &t, r, if *cover { Fit::Cover } else { Fit::Contain }, *rotation, *blur, alpha);
+                    if border {
+                        draw_media(p, &t, r, Fit::Cover, *rotation, true, alpha);
+                    }
+                    draw_media(p, &t, r, fit, *rotation, *blur, alpha);
                 }
             }
             Kind::Text(spec) => {
@@ -290,11 +300,11 @@ impl App {
     }
 
     /// The medium of an area together with the one it is fading from
-    fn faded(&mut self, ctx: &egui::Context, place: String, file: Option<PathBuf>, screen: Rect) -> Vec<(Tex, f32)> {
+    fn faded(&mut self, ctx: &egui::Context, place: String, file: Option<PathBuf>, screen: Rect, full: bool) -> Vec<(Tex, f32)> {
         let tex = file.as_ref().and_then(|f| self.table_media(ctx, f, screen));
         let fade = self.fades.entry(place).or_default();
         fade.set(file.as_ref(), tex);
-        fade.layers()
+        fade.layers(full)
     }
 
     /// Loads the pictures of the neighbours in the wheel, so that they are there at once when browsing.
@@ -711,7 +721,7 @@ impl App {
         for i in 0..self.outputs.len() {
             let (title, kind, turns) = (self.outputs[i].title.clone(), self.outputs[i].media, self.outputs[i].turns);
             let file = table.as_ref().filter(|_| !playing).and_then(|t| t.media(kind)).cloned();
-            let layers = self.faded(ctx, title.clone(), file, main);
+            let layers = self.faded(ctx, title.clone(), file, main, false);
             let vb = egui::ViewportBuilder::default().with_title(&title).with_decorations(false).with_taskbar(false).with_active(false);
             let close = ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(&title), vb, |ctx, _| {
                 egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::BLACK)).show(ctx, |ui| {

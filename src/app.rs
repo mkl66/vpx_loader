@@ -375,8 +375,9 @@ impl App {
         let (tx, rx) = channel();
         self.media_dir = listmedia::find_dir(&self.cfg.media_folder, &self.cfg.vpx_exe);
         let (roots, loading, media_dir, ctx) = (self.cfg.table_folders.clone(), self.cfg.loading_folders.clone(), self.media_dir.clone(), ctx.clone());
+        let names = self.cfg.media_names.clone();
         std::thread::spawn(move || {
-            let _ = tx.send((library::scan(&roots), library::index_loading(&loading), media_dir.map(|d| listmedia::scan(&d)).unwrap_or_default()));
+            let _ = tx.send((library::scan(&roots, &names), library::index_loading(&loading, &names), media_dir.map(|d| listmedia::scan(&d)).unwrap_or_default()));
             ctx.request_repaint();
         });
         self.scan_rx = Some(rx);
@@ -557,7 +558,7 @@ impl App {
     pub fn reload_table(&mut self, path: &Path) {
         let keep = self.keep();
         if let Some(t) = self.tables.iter_mut().find(|t| t.path == path) {
-            *t = Table::load(path, &t.root());
+            *t = Table::load(path, &t.root(), &self.cfg.media_names);
         }
         self.refresh_to(&keep);
     }

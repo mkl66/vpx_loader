@@ -77,6 +77,77 @@ pub enum Fit {
     Stretch,
 }
 
+/// The names in parentheses before the names of the media files, per media type. The first one comes first.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(from = "serde_json::Value")]
+pub struct MediaNames(Vec<(&'static str, Vec<String>)>);
+
+const MEDIA_NAMES: [(&str, &[&str]); 12] = [
+    ("wheel", &["Wheel"]),
+    ("playfield", &["Playfield"]),
+    ("backglass", &["Backglass"]),
+    ("scoreview", &["ScoreView"]),
+    ("topper", &["Topper"]),
+    ("loading", &["Loading"]),
+    ("audio", &["Audio"]),
+    ("audiolaunch", &["AudioLaunch"]),
+    ("logo", &["Logo"]),
+    ("flyer", &["Flyer"]),
+    ("gamehelp", &["GameHelp", "Help"]),
+    ("gameinfo", &["GameInfo", "Info"]),
+];
+
+impl Default for MediaNames {
+    fn default() -> Self {
+        Self(MEDIA_NAMES.iter().map(|(ty, n)| (*ty, n.iter().map(|s| s.to_string()).collect())).collect())
+    }
+}
+
+/// Written by hand: a single name also counts without a list, and a type with an unusable entry keeps its usual names,
+/// because an error here would throw away all settings.
+impl From<serde_json::Value> for MediaNames {
+    fn from(v: serde_json::Value) -> Self {
+        let clean = |s: &str| {
+            let s = s.trim().trim_start_matches('(').trim_end_matches(')').trim();
+            (!s.is_empty() && !s.contains(['\\', '/', ':', '*', '?', '"', '<', '>', '|', ')'])).then(|| s.to_string())
+        };
+        let mut names = Self::default();
+        for (key, v) in v.as_object().into_iter().flatten() {
+            let list = match v {
+                serde_json::Value::String(s) => vec![s.as_str()],
+                serde_json::Value::Array(a) => a.iter().filter_map(|s| s.as_str()).collect(),
+                _ => continue,
+            };
+            if let Some(e) = names.0.iter_mut().find(|e| e.0.eq_ignore_ascii_case(key)) {
+                e.1 = list.into_iter().filter_map(clean).collect();
+            }
+        }
+        names
+    }
+}
+
+impl Serialize for MediaNames {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_map(self.0.iter().map(|(ty, n)| (ty, n)))
+    }
+}
+
+impl MediaNames {
+    /// All types with their names
+    pub fn all(&self) -> impl Iterator<Item = (&'static str, &[String])> {
+        self.0.iter().map(|(ty, n)| (*ty, n.as_slice()))
+    }
+
+    pub fn of(&self, ty: &str) -> &[String] {
+        self.0.iter().find(|e| e.0.eq_ignore_ascii_case(ty)).map_or(&[], |e| &e.1)
+    }
+
+    /// The name for new files
+    pub fn first<'a>(&'a self, ty: &'a str) -> &'a str {
+        self.of(ty).first().map_or(ty, |s| s)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
@@ -92,6 +163,7 @@ pub struct Config {
     /// Media for playlists; empty: "Frontend Media" next to the program or near VPX
     #[serde(alias = "wheel_folder")]
     pub media_folder: String,
+    pub media_names: MediaNames,
     pub sort: Sort,
     pub sort_ascending: bool,
     pub ignore_articles: bool,
@@ -100,6 +172,8 @@ pub struct Config {
     pub group_tables: bool,
     /// Keys of the main tables that are not named like their folder
     pub main_tables: Vec<String>,
+    /// How the playfield medium fills its area; None: as the theme wants it
+    pub playfield_fit: Option<Fit>,
     pub jukebox_delay: u32,
     pub jukebox_period: u32,
     pub jukebox_hide_overlays: bool,
@@ -138,12 +212,14 @@ impl Default for Config {
             last_table: String::new(),
             last_playlist: String::new(),
             media_folder: String::new(),
+            media_names: MediaNames::default(),
             sort: Sort::Title,
             sort_ascending: true,
             ignore_articles: false,
             filter: Filter::None,
             group_tables: true,
             main_tables: vec![],
+            playfield_fit: None,
             jukebox_delay: 120,
             jukebox_period: 10,
             jukebox_hide_overlays: true,
@@ -332,6 +408,20 @@ pub fn find_ffmpeg(configured: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_names_forgive_mistakes() {
+        let c: Config = serde_json::from_str(
+            r#"{"media_names":{"ScoreView":["(FullDMD)"," ScoreView "],"wheel":"Rad","topper":5,"flyer":[],"logo":["a/b"],"neu":["x"]},"jukebox_delay":7}"#,
+        )
+        .unwrap();
+        let n = &c.media_names;
+        assert_eq!((n.of("scoreview"), n.first("ScoreView"), n.first("wheel")), (&["FullDMD".to_string(), "ScoreView".into()][..], "FullDMD", "Rad"));
+        assert_eq!((n.first("topper"), n.of("flyer").len(), n.of("logo").len(), c.jukebox_delay), ("Topper", 0, 0, 7));
+        // An older file without the entry, and the way there and back
+        assert_eq!(serde_json::from_str::<Config>("{}").unwrap().media_names, MediaNames::default());
+        assert_eq!(serde_json::from_str::<Config>(&serde_json::to_string(&c).unwrap()).unwrap().media_names, *n);
+    }
 
     #[test]
     fn ini_window_uses_display_origin() {

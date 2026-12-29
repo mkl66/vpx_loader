@@ -57,6 +57,8 @@ pub enum Capture {
 
 struct Screen {
     medium: &'static str,
+    /// The name in parentheses of the file
+    name: String,
     win: Win,
     on: bool,
 }
@@ -290,6 +292,7 @@ fn stem(table: &Path) -> String {
 struct Job {
     plan: Plan,
     medium: &'static str,
+    name: String,
     stem: String,
     dir: PathBuf,
     part: PathBuf,
@@ -365,10 +368,10 @@ impl Job {
 
     /// Puts the recording in its place; what was there goes to the recycle bin
     fn keep(&self) -> Result<PathBuf, String> {
-        for f in replaced(&list(&self.dir), self.medium, &self.stem, self.video) {
+        for f in replaced(&list(&self.dir), &self.name, &self.stem, self.video) {
             trash::delete(f).map_err(|e| e.to_string())?;
         }
-        let to = self.dir.join(format!("({}) {}.{}", self.medium, self.stem, if self.video { "mp4" } else { "png" }));
+        let to = self.dir.join(format!("({}) {}.{}", self.name, self.stem, if self.video { "mp4" } else { "png" }));
         std::fs::rename(&self.part, &to).map_err(|e| e.to_string())?;
         Ok(to)
     }
@@ -383,7 +386,7 @@ impl Popup {
     /// Screens whose files would be replaced
     fn replaces(&self, video: bool) -> usize {
         let stem = stem(&self.table);
-        self.screens.iter().filter(|s| s.on && !replaced(&self.files, s.medium, &stem, video).is_empty()).count()
+        self.screens.iter().filter(|s| s.on && !replaced(&self.files, &s.name, &stem, video).is_empty()).count()
     }
 }
 
@@ -413,7 +416,7 @@ impl App {
             .iter()
             .filter_map(|(medium, title)| {
                 let win = windows.iter().find(|w| shows(medium, title, &win::title(w.0)))?.0;
-                Some(Screen { medium, win, on: self.cfg.capture_screens.iter().any(|c| c == medium) })
+                Some(Screen { medium, name: self.cfg.media_names.first(medium).into(), win, on: self.cfg.capture_screens.iter().any(|c| c == medium) })
             })
             .collect();
         if screens.is_empty() {
@@ -544,7 +547,7 @@ impl App {
             // Without "(…)" in front, the file does not count as a medium until it is finished
             let part = dir.join(format!("{} {stem}.capture", s.medium));
             let plan = plan(&ff, s.win, video, secs, enc, &part);
-            let job = Job { plan, medium: s.medium, stem: stem.clone(), dir: dir.clone(), part, video, secs: if video { secs } else { 0 } };
+            let job = Job { plan, medium: s.medium, name: s.name.clone(), stem: stem.clone(), dir: dir.clone(), part, video, secs: if video { secs } else { 0 } };
             let (tx, stop) = (tx.clone(), stop.clone());
             threads.push(std::thread::spawn(move || {
                 let _ = tx.send(job.run(&stop));
@@ -675,7 +678,7 @@ impl App {
                     paint.rect_filled(b.shrink(4.5 * u), 1.0, ACCENT);
                 }
                 left += 30.0 * u;
-                let there = !replaced(&p.files, s.medium, &stem(&p.table), c.capture_video).is_empty();
+                let there = !replaced(&p.files, &s.name, &stem(&p.table), c.capture_video).is_empty();
                 (s.medium.to_string(), if there { tr("vorhanden", "exists") } else { "" }.to_string())
             } else if i == n {
                 (tr("Art", "Type").into(), if c.capture_video { "Video" } else { tr("Standbild", "Still image") }.into())

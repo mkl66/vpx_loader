@@ -33,6 +33,10 @@ shows the values of the table file again.
 If several tables lie in one folder, each has its own `<table file>.info`, and changes only apply to that table. If the file is
 missing, the loader creates it at the first change or launch. Otherwise VPX would use `<folder>.info` and count the games there.
 
+If a playfield video does not match the screen because it was recorded for another resolution, use *Menu › View › Playfield
+scaling*: *stretch* shows the whole picture but distorts it, *fit* keeps the proportions and fills the border with a blurred
+copy, and *fill* cuts off what does not fit. *as theme* leaves it to the theme.
+
 Videos run at up to 60 fps, on Windows in step with the monitor. If there are several files of one kind, videos come before
 pictures and `mp4` before `f4v`/`flv`.
 
@@ -85,6 +89,27 @@ The tab bar lies above the first row.
 M shows the additional pictures of a table in full size. They lie in its `medias` folder like all other media, with the type in
 front of the name of the table file: `(Logo)`, `(Flyer)`, `(GameHelp)` or `(Help)`, `(GameInfo)` or `(Info)`, for example
 `(Flyer) <table file>.png`. More pages follow the type: `(Flyer 2)`. Left/right browses, Esc closes.
+
+### Your own names for the media
+
+`media_names` in `config.json` says which name in parentheses belongs to which media type. That way you can use existing
+collections without renaming the files:
+
+```json
+"media_names": {
+  "wheel": ["Wheel"],
+  "scoreview": ["FullDMD", "ScoreView"]
+}
+```
+
+Of several names, the first one with a file counts. A file with the name of the table always comes before one with the name of
+the folder, though. Logo, flyer, help and info show the files of all their names. The types are `wheel`, `playfield`,
+`backglass`, `scoreview`, `topper`, `loading`, `audio`, `audiolaunch`, `logo`, `flyer`, `gamehelp` and `gameinfo`. If a type is
+missing, the usual names apply, and an empty list turns it off. Upper and lower case do not matter. Recordings get the first
+name.
+
+Only edit the file while the loader is closed, because the loader writes it itself. If it cannot read the file, for example
+because a comma is missing, it starts with new settings and keeps the old file as `config.defekt.json`.
 
 ## Several tables in one folder
 

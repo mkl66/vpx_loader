@@ -1,6 +1,6 @@
 //! Table library: scans folders and assigns .info and medias by the rules of VPX 10.9.
 
-use crate::config::{Filter, Sort, TableType, write_atomic};
+use crate::config::{Filter, MediaNames, Sort, TableType, write_atomic};
 use serde_json::{Map, Value, json};
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
@@ -84,18 +84,59 @@ pub fn split_media(p: &Path) -> Option<(String, String)> {
     (!ty.is_empty()).then(|| (ty, name.trim().to_lowercase()))
 }
 
-fn find_media(files: &[PathBuf], stem: &str, folder: &str) -> BTreeMap<String, PathBuf> {
+/// Types with several pages such as "(Flyer 2)". They also show the files of all their names, not only of the first one.
+pub const PAGES: [&str; 4] = ["logo", "flyer", "gamehelp", "gameinfo"];
+
+/// The keys under which a file with this name in parentheses counts, with the place of the name in the list
+fn keys(raw: &str, names: &MediaNames) -> Vec<(String, usize)> {
+    let hits = |f: &dyn Fn(&str, &str) -> bool| -> Vec<(&'static str, usize)> {
+        names.all().filter_map(|(ty, n)| Some((ty, n.iter().position(|n| f(ty, &n.to_lowercase()))?))).collect()
+    };
+    let mut found = hits(&|_, n| n == raw);
+    if found.is_empty() {
+        found = hits(&|ty, n| PAGES.contains(&ty) && raw.starts_with(n));
+    }
+    let mut v: Vec<(String, usize)> = found
+        .into_iter()
+        .map(|(ty, i)| {
+            let first = names.of(ty)[0].to_lowercase();
+            match raw.strip_prefix(&first) {
+                _ if !PAGES.contains(&ty) => (ty.to_string(), i),
+                Some(page) if i == 0 => (format!("{ty}{page}"), i),
+                _ => (format!("{ty} {raw}"), i),
+            }
+        })
+        .collect();
+    // Themes can ask for any other type by its own name. The names of the known types only count if they are in the list.
+    if !names.all().any(|(ty, _)| raw == ty || PAGES.contains(&ty) && raw.starts_with(ty)) {
+        v.push((raw.to_string(), 0));
+    }
+    v
+}
+
+/// Files with the name of the table come before those with the name of the folder, then the order of the names counts, then the format
+fn find_media(files: &[PathBuf], stem: &str, folder: &str, names: &MediaNames) -> BTreeMap<String, PathBuf> {
     let (stem, folder) = (stem.to_lowercase(), folder.to_lowercase());
-    let mut best: BTreeMap<String, ((bool, u8), PathBuf)> = BTreeMap::new();
+    type Score = (bool, std::cmp::Reverse<usize>, u8);
+    let mut best: BTreeMap<String, (Score, PathBuf)> = BTreeMap::new();
     for f in files {
         let Some((ty, name)) = split_media(f) else { continue };
-        let Some(r) = rank(f, ty.starts_with("audio")) else { continue };
         if name != stem && name != folder {
             continue;
         }
-        let score = (name == stem, r);
-        if best.get(&ty).is_none_or(|(s, _)| score > *s) {
-            best.insert(ty, (score, f.clone()));
+        for (key, i) in keys(&ty, names) {
+            let Some(r) = rank(f, key.starts_with("audio")) else { continue };
+            let score = (name == stem, std::cmp::Reverse(i), r);
+            if best.get(&key).is_none_or(|(s, _)| score > *s) {
+                best.insert(key, (score, f.clone()));
+            }
+        }
+    }
+    // Without a file of the first name, the next one takes its place
+    for ty in PAGES.into_iter().filter(|ty| !names.of(ty).is_empty()) {
+        if !best.contains_key(ty) {
+            let next = names.of(ty)[1..].iter().find_map(|n| best.remove(&format!("{ty} {}", n.to_lowercase())));
+            best.extend(next.map(|n| (ty.to_string(), n)));
         }
     }
     best.into_iter().map(|(k, (_, p))| (k, p)).collect()
@@ -171,10 +212,10 @@ fn read_info(path: &Path) -> Result<Value, String> {
 }
 
 impl Table {
-    pub fn load(path: &Path, root: &Path) -> Self {
+    pub fn load(path: &Path, root: &Path, names: &MediaNames) -> Self {
         let dir = path.parent().unwrap_or(root);
         let tables: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| is_table(p)).collect();
-        Self::build(path, root, &list_files(&dir.join("medias")), &stems(&tables))
+        Self::build(path, root, &list_files(&dir.join("medias")), &stems(&tables), names)
     }
 
     /// Version and release date: own entry, then the table file, then what else the .info says
@@ -189,7 +230,7 @@ impl Table {
         self.path.ancestors().nth(depth).unwrap_or(&self.path).to_path_buf()
     }
 
-    fn build(path: &Path, root: &Path, media: &[PathBuf], stems: &[String]) -> Self {
+    fn build(path: &Path, root: &Path, media: &[PathBuf], stems: &[String], names: &MediaNames) -> Self {
         let dir = path.parent().unwrap_or(root);
         let s = |o: Option<&std::ffi::OsStr>| o.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let (stem, folder) = (s(path.file_stem()), s(dir.file_name()));
@@ -200,7 +241,7 @@ impl Table {
             key: path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('/', "\\"),
             info,
             borrows,
-            media: find_media(media, &stem, &folder),
+            media: find_media(media, &stem, &folder, names),
             title,
             manufacturer,
             year,
@@ -293,7 +334,7 @@ fn list_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 /// Searches all root folders recursively for .vpx, .vpz and VPZ folders.
-pub fn scan(roots: &[String]) -> Vec<Table> {
+pub fn scan(roots: &[String], names: &MediaNames) -> Vec<Table> {
     let mut out: Vec<Table> = vec![];
     for root in roots.iter().map(PathBuf::from) {
         let mut stack = vec![root.clone()];
@@ -317,7 +358,7 @@ pub fn scan(roots: &[String]) -> Vec<Table> {
             if !tables.is_empty() {
                 let media = list_files(&dir.join("medias"));
                 let stems = stems(&tables);
-                out.extend(tables.iter().map(|p| Table::build(p, &root, &media, &stems)));
+                out.extend(tables.iter().map(|p| Table::build(p, &root, &media, &stems, names)));
             }
         }
     }
@@ -387,11 +428,11 @@ pub fn loading_video(t: &Table, extra: &HashMap<String, PathBuf>, fallback: &str
 
 /// Index of the extra folders: name in lower case → file.
 /// The file name without "(Loading)" also counts, as in PinUP Popper.
-pub fn index_loading(folders: &[String]) -> HashMap<String, PathBuf> {
+pub fn index_loading(folders: &[String], names: &MediaNames) -> HashMap<String, PathBuf> {
     let mut map = HashMap::new();
     for f in folders.iter().flat_map(|d| list_files(Path::new(d))).filter(|p| is_video(p)) {
         let name = match split_media(&f) {
-            Some((ty, n)) if ty == "loading" => n,
+            Some((ty, n)) if names.of("loading").iter().any(|l| l.to_lowercase() == ty) => n,
             _ => f.file_stem().unwrap_or_default().to_string_lossy().to_lowercase(),
         };
         map.entry(name).or_insert(f);
@@ -416,10 +457,33 @@ mod tests {
                 .iter()
                 .map(PathBuf::from)
                 .collect();
-        let m = find_media(&f, "Tab", "Dir");
+        let m = find_media(&f, "Tab", "Dir", &MediaNames::default());
         assert_eq!(m["wheel"], PathBuf::from("(Wheel) Tab.apng"));
         assert_eq!(m["loading"], PathBuf::from("(Loading) Dir.mp4"));
         assert!(!m.contains_key("audio"));
+    }
+
+    #[test]
+    fn media_with_own_names() {
+        let find = |json: &str, files: &[&str]| {
+            let f: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+            let m = find_media(&f, "Tab", "Dir", &serde_json::from_str(json).unwrap());
+            m.into_iter().map(|(k, p)| format!("{k}={}", p.to_string_lossy())).collect::<Vec<_>>().join("; ")
+        };
+        let dmd = r#"{"scoreview":["FullDMD","ScoreView"]}"#;
+        // The first name comes first even with the lower format, the others are the replacement
+        assert_eq!(find(dmd, &["(ScoreView) Tab.mp4", "(FullDMD) Tab.f4v"]), "fulldmd=(FullDMD) Tab.f4v; scoreview=(FullDMD) Tab.f4v");
+        assert_eq!(find(dmd, &["(scoreview) Tab.mp4"]), "scoreview=(scoreview) Tab.mp4");
+        // The own file comes before the one of the folder
+        assert_eq!(find(dmd, &["(ScoreView) Tab.mp4", "(FullDMD) Dir.f4v"]), "fulldmd=(FullDMD) Dir.f4v; scoreview=(ScoreView) Tab.mp4");
+        // A name that is not in the list does not count any more
+        assert_eq!(find(r#"{"wheel":["Rad"],"flyer":[]}"#, &["(Wheel) Tab.png", "(Flyer 2) Tab.png"]), "");
+        // Sounds stay sounds, whatever they are called
+        assert_eq!(find(r#"{"audiolaunch":["Start"],"start":[]}"#, &["(Start) Tab.mp3"]), "audiolaunch=(Start) Tab.mp3");
+        // Pages, and the usual names
+        assert_eq!(find(r#"{"flyer":["Prospekt"]}"#, &["(Prospekt) Tab.png", "(Prospekt 2) Tab.png"]).matches("flyer").count(), 2);
+        assert_eq!(find("{}", &["(Help) Tab.png"]), "gamehelp=(Help) Tab.png; help=(Help) Tab.png");
+        assert_eq!(find("{}", &["(Help) Tab.png", "(GameHelp) Tab.png"]), "gamehelp=(GameHelp) Tab.png; gamehelp help=(Help) Tab.png; help=(Help) Tab.png");
     }
 
     #[test]
@@ -439,17 +503,17 @@ mod tests {
         std::fs::write(t.join("autosave/x.vpx"), "").unwrap();
         let info = t.join("Tab (Bally 1980).info");
         std::fs::write(&info, "\u{feff}{\"PinUP\":{\"GameID\":7},\"Info\":{\"Year\":\"1981\"},\"VPX\":{\"RunCount\":3}}").unwrap();
-        let mut v = scan(&[d.to_string_lossy().into(), t.to_string_lossy().into()]);
+        let mut v = scan(&[d.to_string_lossy().into(), t.to_string_lossy().into()], &MediaNames::default());
         assert_eq!(v.len(), 1);
         assert_eq!((v[0].year, v[0].play_count, v[0].key.as_str()), (1981, 3, r"Tab (Bally 1980)\Tab (Bally 1980).vpx"));
         assert_eq!(v[0].root(), d);
         v[0].write_field("User", "Favorite", json!(1)).unwrap();
         let raw = std::fs::read_to_string(&info).unwrap();
         assert!(raw.contains("GameID") && raw.contains("RunCount"));
-        assert!(Table::load(&v[0].path, &d).favorite);
+        assert!(Table::load(&v[0].path, &d, &MediaNames::default()).favorite);
         v[0].write_field("Info", "Version", json!("2.1")).unwrap();
         v[0].write_field("Info", "ReleaseDate", json!("2026-10-31")).unwrap();
-        let t = Table::load(&v[0].path, &d);
+        let t = Table::load(&v[0].path, &d, &MediaNames::default());
         assert_eq!((t.own_version.as_str(), t.own_released.as_str(), t.year), ("2.1", "2026-10-31", 1981));
         // A broken file stays unchanged
         std::fs::write(&info, "{kaputt").unwrap();
@@ -479,7 +543,7 @@ mod tests {
         std::fs::write(c.join("Fuenf.vpx"), "").unwrap();
         std::fs::write(c.join("Allein.info"), "{}").unwrap();
 
-        let find = |n: &str| scan(&[d.to_string_lossy().into()]).into_iter().find(|t| t.stem.starts_with(n)).unwrap();
+        let find = |n: &str| scan(&[d.to_string_lossy().into()], &MediaNames::default()).into_iter().find(|t| t.stem.starts_with(n)).unwrap();
         let before = |p: &Path| std::fs::read_to_string(p).unwrap();
         let (fa, fb) = (a.join("Eins (Bally 1980).info"), b.join("Sammlung.info"));
         let (ta, tb) = (before(&fa), before(&fb));
@@ -495,7 +559,7 @@ mod tests {
         assert_eq!((drei.title.as_str(), drei.play_count), ("Aus der Datei", 7));
         drei.write_field("User", "Favorite", json!(1)).unwrap();
         assert_eq!(before(&fb), tb);
-        let (drei, mut vier) = (Table::load(&drei.path, &d), find("Vier"));
+        let (drei, mut vier) = (Table::load(&drei.path, &d, &MediaNames::default()), find("Vier"));
         assert_eq!((drei.favorite, drei.play_count, vier.favorite), (true, 7, false));
         vier.claim_info().unwrap();
         assert!(b.join("Vier (Stern 1991).info").is_file());
@@ -516,7 +580,7 @@ mod tests {
         for n in ["Tab.mp4", "(Loading) Zwei.mp4", "ersatz.mp4", "own.mp4"] {
             std::fs::write(d.join(n), "").unwrap();
         }
-        let extra = index_loading(&[d.to_string_lossy().into()]);
+        let extra = index_loading(&[d.to_string_lossy().into()], &MediaNames::default());
         let fb = d.join("ersatz.mp4").to_string_lossy().into_owned();
         let mut t = Table { stem: "tab".into(), ..Default::default() };
         assert_eq!(loading_video(&t, &extra, &fb), Some(d.join("Tab.mp4")));

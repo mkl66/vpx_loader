@@ -33,6 +33,10 @@ Liegen mehrere Tische in einem Ordner, hat jeder seine eigene `<Tischdatei>.info
 Fehlt die Datei, legt der Loader sie bei der ersten Änderung oder beim ersten Start an. VPX nähme sonst `<Ordner>.info` und
 zählte die Spiele dort.
 
+Passt ein Playfield-Video nicht zum Bildschirm, weil es für eine andere Auflösung aufgenommen wurde, hilft *Menü › Ansicht ›
+Playfield-Darstellung*: *gestreckt* zeigt das ganze Bild und verzerrt es dafür, *ganz sichtbar* behält die Proportionen und
+füllt den Rand unscharf, *füllend* schneidet ab, was übersteht. *wie Theme* überlässt es dem Theme.
+
 Videos laufen mit bis zu 60 Bildern/s, unter Windows im Takt des Monitors. Liegen mehrere Dateien einer Art vor, gehen Videos vor Bildern
 und `mp4` vor `f4v`/`flv`.
 
@@ -85,6 +89,27 @@ Die Registerleiste liegt über der ersten Zeile.
 M zeigt die zusätzlichen Bilder eines Tisches in voller Größe. Sie liegen wie alle Medien in seinem Ordner `medias`, mit der
 Art vor dem Namen der Tischdatei: `(Logo)`, `(Flyer)`, `(GameHelp)` oder `(Help)`, `(GameInfo)` oder `(Info)`, zum Beispiel
 `(Flyer) <Tischdatei>.png`. Weitere Seiten stehen hinter der Art: `(Flyer 2)`. Links/rechts blättert, Esc schließt.
+
+### Eigene Namen für die Medien
+
+Welcher Name in Klammern zu welchem Medientyp gehört, steht in der `config.json` unter `media_names`. So lassen sich
+vorhandene Sammlungen nutzen, ohne die Dateien umzubenennen:
+
+```json
+"media_names": {
+  "wheel": ["Wheel"],
+  "scoreview": ["FullDMD", "ScoreView"]
+}
+```
+
+Von mehreren Namen gilt der erste, zu dem eine Datei vorhanden ist. Eine Datei mit dem Namen des Tisches kommt aber immer vor
+einer mit dem Namen des Ordners. Logo, Flyer, Hilfe und Info zeigen die Dateien aller ihrer Namen. Die Typen sind `wheel`,
+`playfield`, `backglass`, `scoreview`, `topper`, `loading`, `audio`, `audiolaunch`, `logo`, `flyer`, `gamehelp` und `gameinfo`.
+Fehlt ein Typ, gelten die üblichen Namen, und eine leere Liste schaltet ihn ab. Groß- und Kleinschreibung ist egal. Aufnahmen
+bekommen den ersten Namen.
+
+Die Datei nur bei beendetem Loader bearbeiten, denn er schreibt sie selbst neu. Kann er sie nicht lesen, etwa weil ein Komma
+fehlt, startet er mit neuen Einstellungen und hebt die alte Datei als `config.defekt.json` auf.
 
 ## Mehrere Tische in einem Ordner
 
