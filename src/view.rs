@@ -260,14 +260,14 @@ impl App {
     #[allow(clippy::too_many_arguments)]
     fn draw_element(&mut self, ctx: &egui::Context, ui: &mut egui::Ui, p: &Painter, e: &Element, r: Rect, screen: Rect, table: Option<&Table>, swallow: bool) {
         match &e.kind {
-            Kind::Media { source, cover, blur, rotation } => {
+            Kind::Media { source, fit: themed, blur, rotation } => {
                 // The own setting only counts for real playfields, not for a backglass in their place
                 let own = self.cfg.playfield_fit.filter(|_| {
                     !*blur && matches!(source, Source::Table(ty) if ty.eq_ignore_ascii_case("playfield")) && table.is_some_and(|t| t.media("playfield").is_some())
                 });
-                let fit = own.unwrap_or(if *cover { Fit::Cover } else { Fit::Contain });
+                let fit = own.unwrap_or(*themed);
                 // Where the theme fills the area, a blurred copy fills the border
-                let border = own == Some(Fit::Contain) && *cover;
+                let border = own == Some(Fit::Contain) && *themed != Fit::Contain;
                 let layers = match source {
                     Source::File(f) => self.media.moving(ctx, f, (r.width().max(r.height()) as u32).min(2560)).map(|t| (t, 1.0)).into_iter().collect(),
                     Source::Table(ty) => {

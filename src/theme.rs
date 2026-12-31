@@ -1,5 +1,6 @@
 //! Reads the themes of VPX 10.9 (layout.yaml) and evaluates their text templates.
 
+use crate::config::Fit;
 use serde_yaml_ng::Value;
 use std::path::{Path, PathBuf};
 
@@ -52,7 +53,7 @@ pub struct WheelSpec {
 #[derive(Clone, Debug)]
 pub enum Kind {
     /// rotation None: automatic
-    Media { source: Source, cover: bool, blur: bool, rotation: Option<f32> },
+    Media { source: Source, fit: Fit, blur: bool, rotation: Option<f32> },
     Text(Box<TextSpec>),
     Wheel(WheelSpec),
     List(Font),
@@ -202,6 +203,11 @@ fn element(e: &Value, dir: &Path) -> Option<Element> {
             line: v.get("separator").and_then(Value::as_bool).unwrap_or(line),
         }
     };
+    // Since the end of December 2026, the themes also say what the backglass, score view and topper show.
+    // These have windows of their own here and do not belong on the playfield.
+    if e.get("display").is_some_and(|d| !d.as_str().is_some_and(|d| d.eq_ignore_ascii_case("playfield"))) {
+        return None;
+    }
     let kind = match g("type").as_str()? {
         "media" => {
             let s = g("source").as_str()?;
@@ -211,7 +217,11 @@ fn element(e: &Value, dir: &Path) -> Option<Element> {
             };
             Kind::Media {
                 source,
-                cover: g("fit").as_str() == Some("cover"),
+                fit: match g("fit").as_str() {
+                    Some("cover") => Fit::Cover,
+                    Some("stretch") => Fit::Stretch,
+                    _ => Fit::Contain,
+                },
                 blur: g("blur").as_bool().unwrap_or(false),
                 rotation: if g("rotation").as_str() == Some("auto") { None } else { Some(f("rotation", 0.0)) },
             }
@@ -330,6 +340,21 @@ mod tests {
         let l = || vec![(0.0, "x".into()), (9.0 / 16.0, "hoch".into()), (21.0 / 9.0, "breit".into())];
         assert_eq!(nearest(l(), 1064.0 / 1440.0).unwrap().1, PathBuf::from("hoch"));
         assert_eq!(nearest(l(), 16.0 / 9.0).unwrap().1, PathBuf::from("breit"));
+    }
+
+    #[test]
+    fn only_elements_of_the_playfield() {
+        let one = |more: &str| {
+            let e = parse(&format!("elements:\n  - type: media\n    rect: [0, 0, 1, 1]\n    source: table-type:Topper\n{more}"), Path::new("")).unwrap();
+            e.len()
+        };
+        let fit = |f: &str| {
+            let e = parse(&format!("elements:\n  - type: media\n    rect: [0, 0, 1, 1]\n    source: table-type:Topper\n    fit: {f}\n"), Path::new("")).unwrap();
+            if let Kind::Media { fit, .. } = e[0].kind { fit } else { unreachable!() }
+        };
+        assert_eq!([fit("contain"), fit("cover"), fit("stretch")], [Fit::Contain, Fit::Cover, Fit::Stretch]);
+        assert_eq!((one(""), one("    display: Playfield\n"), one("    display: \"playfield\"\n")), (1, 1, 1));
+        assert_eq!((one("    display: Backglass\n"), one("    display: ScoreView\n"), one("    display: topper\n"), one("    display: Unbekannt\n")), (0, 0, 0, 0));
     }
 
     #[test]
