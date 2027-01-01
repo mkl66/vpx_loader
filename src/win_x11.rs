@@ -15,6 +15,8 @@ use x11rb::rust_connection::RustConnection;
 pub type Win = u32;
 /// `windows_of` reports a dialog window like this
 pub const DIALOG: &str = "dialog";
+/// A window in front of a full-screen game has to be one that the window manager does not know, see `float`
+pub const FLOATS: bool = true;
 
 x11rb::atom_manager! {
     Atoms: AtomsCookie {
@@ -291,6 +293,38 @@ pub fn keep_in_front(w: Win) {
         *last = Some(Instant::now());
         focus(w);
     }
+}
+
+/// Does what lies in front of a window stay out of its recording? Only where each window has a picture of its own:
+/// always under XWayland, otherwise with a compositor.
+pub fn front_stays_out() -> bool {
+    static CELL: OnceLock<bool> = OnceLock::new();
+    *CELL.get_or_init(|| {
+        let Some(x) = x() else { return false };
+        let wayland = x.c.query_extension(b"XWAYLAND").ok().and_then(|c| c.reply().ok()).is_some_and(|r| r.present);
+        let composited = || {
+            let screen = x.c.setup().roots.iter().position(|s| s.root == x.root).unwrap_or(0);
+            let a = x.c.intern_atom(false, format!("_NET_WM_CM_S{screen}").as_bytes()).ok()?.reply().ok()?.atom;
+            Some(x.c.get_selection_owner(a).ok()?.reply().ok()?.owner != 0)
+        };
+        wayland || composited().unwrap_or(false)
+    })
+}
+
+/// Takes our window with this title from the window manager and puts it in front of everything. It has to be hidden when this
+/// happens for the first time. Never gets the keyboard. true: done, it may be shown
+pub fn float(title: &str, r: [i32; 4]) -> bool {
+    let Some(x) = x() else { return false };
+    let me = std::process::id();
+    let all = x.c.query_tree(x.root).ok().and_then(|c| c.reply().ok()).map(|t| t.children).unwrap_or_default();
+    // The latest ones come last
+    let Some(w) = all.into_iter().rev().find(|w| x.title(*w) == title && x.pid(*w) == me) else { return false };
+    let a = ChangeWindowAttributesAux::new().override_redirect(1);
+    // Wait for the answer: the window is shown through another connection
+    let done = x.c.change_window_attributes(w, &a).is_ok_and(|c| c.check().is_ok());
+    let c = ConfigureWindowAux::new().x(r[0]).y(r[1]).width(r[2].max(1) as u32).height(r[3].max(1) as u32);
+    x.configure(w, &c.stack_mode(StackMode::ABOVE));
+    done
 }
 
 pub fn place_behind(w: Win, front: Win) {

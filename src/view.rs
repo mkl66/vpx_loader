@@ -6,7 +6,7 @@ use crate::details::format_date;
 use crate::launcher::Phase;
 use crate::library::Table;
 use crate::playlists::{Active, Item};
-use crate::media::{Tex, draw_rotated, fit_size};
+use crate::media::{Tex, auto_turn, draw_rotated, fit_size};
 use crate::theme::{Element, Font, Kind, Source, Style, TextSpec, WheelSpec, band_at, expand};
 use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Painter, Rect, Sense, Stroke, TextFormat, pos2, text::LayoutJob, vec2,
@@ -90,7 +90,7 @@ fn rgba(c: [f32; 4]) -> Color32 {
 /// Draws a picture into a rectangle. rotation None: rotate landscape pictures in portrait areas.
 fn draw_media(p: &Painter, tex: &Tex, rect: Rect, fit: Fit, rotation: Option<f32>, blur: bool, alpha: f32) {
     let img = tex.size();
-    let deg = rotation.unwrap_or(if img.x > img.y && rect.height() > rect.width() { 90.0 } else { 0.0 });
+    let deg = rotation.unwrap_or_else(|| auto_turn(img, rect.size(), tex.upright));
     let quarter = (deg / 90.0).round() as i32 % 2 != 0;
     let target = if quarter { vec2(rect.height(), rect.width()) } else { rect.size() };
     let size = match fit {

@@ -16,6 +16,7 @@ cat > vpx <<'V'
 #!/usr/bin/env bash
 # Reports in the log like VPX and shows a window
 echo "$@" > "$(dirname "$0")/arguments.txt"
+echo "$SDL_VIDEO_DRIVER" > "$(dirname "$0")/driver.txt"
 (sleep 6; echo '2026-01-01 00:00:00.000 INFO [1] [Player::Player@1] Startup done' >> "$(dirname "$0")/prefs/vpinball.log") &
 # Full screen and with the focus, which window managers put above everything else
 exec xterm -fullscreen -T "Visual Pinball Player" -e sleep 25
@@ -30,9 +31,11 @@ export DISPLAY=:97 LIBGL_ALWAYS_SOFTWARE=1
 Xvfb :97 -screen 0 1280x1024x24 +extension GLX > xvfb.log 2>&1 & xvfb=$!
 sleep 2
 openbox > openbox.log 2>&1 & wm=$!
+# Like XWayland, a compositor gives each window a picture of its own
+xcompmgr > xcompmgr.log 2>&1 & cm=$!
 sleep 1
 ../target/release/vpx_loader --config-dir cfg --prefs prefs > loader.log 2>&1 & pid=$!
-trap 'kill $pid $wm $xvfb 2> /dev/null || true' EXIT
+trap 'kill $pid $cm $wm $xvfb 2> /dev/null || true' EXIT
 
 fail() { echo "ERROR: $1"; import -window root error.png || true; cat loader.log cfg/config.json; xdotool search --onlyvisible --name . getwindowname %@ || true; xprop -id "$(xdotool getactivewindow)" | grep -E "^(_NET_)?WM_(NAME|PID|CLASS)" || true; exit 1; }
 wait_for() { for _ in $(seq 60); do if eval "$2"; then echo "ok: $1"; return; fi; sleep 0.25; done; fail "$1"; }
@@ -53,6 +56,7 @@ wait_for "The right shift key browses" 'grep -q "\"last_table\".*Beta" cfg/confi
 import -window root browsed.png
 xdotool keydown Return; sleep 0.2; xdotool keyup Return
 wait_for "VPX starts with the table" 'grep -q -- "-Play .*Beta (Stern 1980).vpx" arguments.txt 2> /dev/null'
+[ "$(cat driver.txt)" = "x11,wayland" ] || fail "VPX does not start on X11"
 wait_for "The window of VPX is there" 'xdotool search --onlyvisible --name "^Visual Pinball Player$" > /dev/null'
 sleep 2
 import -window root loading.png
@@ -70,9 +74,19 @@ wait_for "F10 opens the capture window" '[ "$(xdotool getactivewindow getwindown
 sleep 3
 import -window root capture.png
 xdotool keydown Return; sleep 0.2; xdotool keyup Return
+wait_for "The display of the recording is there" 'xdotool search --onlyvisible --name "^VPX Loader Recording$" > /dev/null'
+sleep 1
+import -window root recording.png
+corner() { convert "$1" -crop 1x1+505+48 -depth 8 txt:- | grep -oiE '#[0-9A-F]{6}' | head -n 1; }
+[ "$(corner recording.png)" = "#121216" ] || fail "The display is not in front of VPX: $(corner recording.png)"
+[ "$(xdotool getactivewindow getwindowname)" = "Visual Pinball Player" ] || fail "The display took the keyboard"
 wait_for "The recording is in the media folder" '[ -s "$media/(Playfield) Beta (Stern 1980).mp4" ]'
 ffprobe -v error -show_entries stream=width,height,duration -of csv=p=0 "$media/(Playfield) Beta (Stern 1980).mp4"
-ffmpeg -v error -i "$media/(Playfield) Beta (Stern 1980).mp4" -frames:v 1 recorded.png < /dev/null
+ffmpeg -v error -i "$media/(Playfield) Beta (Stern 1980).mp4" -ss 3 -frames:v 1 recorded.png < /dev/null
+[[ "$(corner recorded.png)" =~ ^#F[0-9A-F]F[0-9A-F]F[0-9A-F]$ ]] || fail "The display got into the recording: $(corner recorded.png)"
+[ "$(tail -c 18 "$media/(Playfield) Beta (Stern 1980).mp4")" = "vpx_loader:upright" ] || fail "The recording is not marked as upright"
+sleep 1
+import -window root saved.png
 wait_for "VPX has the keyboard again" '[ "$(xdotool getactivewindow getwindowname 2> /dev/null)" = "Visual Pinball Player" ]'
 wait_for "Afterwards the loader is in front again" '[ "$(xdotool getactivewindow 2> /dev/null)" = "$win" ]'
 kill -0 $pid || fail "The program is no longer running"

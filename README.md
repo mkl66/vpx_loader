@@ -52,7 +52,9 @@ Your own data is in `%APPDATA%\vpx_loader`, on Linux in `~/.config/vpx_loader`: 
 - It needs `ffmpeg` as well as ALSA and udev (`libasound2`, `libudev1`), which are already present almost everywhere.
 - It looks for the VPX settings in `~/.local/share/VPinballX/10.9` and for `VPinballX_BGFX` in the PATH. Both can be changed
   in *Menu › Options*.
-- This version is new. So far it has only been tested automatically on a virtual screen, not yet with a real VPX.
+- VPX is started on X11 as well (`SDL_VIDEO_DRIVER=x11,wayland`), because under Wayland no other program sees its windows and
+  keys: F10 and recordings would not work. VPX has no HDR then. If you set `SDL_VIDEO_DRIVER` yourself, for example to
+  `wayland`, your value counts.
 
 ## Keys
 
@@ -194,7 +196,10 @@ backglass, score view, topper), a video or a still image, and the length. The ga
   with 60 fps, without sound.
 - Existing files are only replaced after a second Enter and go to the recycle bin.
 - F10 stops early. If the table is closed, the recording up to then is kept.
-- On Windows, the display of the remaining time in front of the table is not in the recording.
+- A small display in front of the table shows how long the recording has been running and then whether it was saved. It is not
+  in the recording. On Linux it needs Wayland or a compositor.
+- If the table runs in the desktop view, its recording is not turned into the portrait playfield of the theme. Recordings made
+  before version 1.3.4 have to be made again for this.
 - On a screen with HDR, the recording is converted so that the SDR white of Windows becomes white, as on a screen without HDR.
   It is then at most as large as 1920 × 1080 (a 4K playfield is recorded at 1920 × 1080), otherwise 60 fps would not keep up.
 - VPX also reacts to F10 itself: it switches the 3D mode and briefly redraws the table. *Menu › Options* offers F4 to F9 instead.

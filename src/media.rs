@@ -3,7 +3,7 @@
 use crate::library::is_video;
 use eframe::egui::{self, Color32, ColorImage, TextureHandle, TextureOptions, Vec2, vec2};
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, TryRecvError, channel, sync_channel};
@@ -81,12 +81,15 @@ pub struct Frame {
     img: ColorImage,
     /// heavily reduced and smoothed, for blurred backgrounds
     tiny: ColorImage,
+    upright: bool,
 }
 
 #[derive(Clone)]
 pub struct Tex {
     pub full: TextureHandle,
     pub tiny: TextureHandle,
+    /// Must not be turned into a portrait area
+    pub upright: bool,
 }
 
 impl Tex {
@@ -94,6 +97,7 @@ impl Tex {
         Self {
             full: ctx.load_texture("media", f.img, TextureOptions::LINEAR),
             tiny: ctx.load_texture("blur", f.tiny, TextureOptions::LINEAR),
+            upright: f.upright,
         }
     }
     fn set(&mut self, f: Frame) {
@@ -112,7 +116,33 @@ fn make_frame(w: usize, h: usize, rgba: &[u8], alpha: bool) -> Frame {
         ColorImage::new([w, h], rgba.chunks_exact(4).map(|p| Color32::from_rgb(p[0], p[1], p[2])).collect())
     };
     let tiny = blur(&img);
-    Frame { img, tiny }
+    Frame { img, tiny, upright: false }
+}
+
+/// Themes take a playfield in landscape for one lying on its side, as a cabinet records it, and turn it into their portrait area.
+/// Our recordings of a table in the desktop view stand upright and say so at the end of the file, where players ignore it.
+const UPRIGHT: &[u8] = b"vpx_loader:upright";
+
+pub fn mark_upright(p: &Path) -> std::io::Result<()> {
+    // As an empty box of an MP4 file; in a PNG file everything after its end counts for nothing
+    let mut b = (UPRIGHT.len() as u32 + 8).to_be_bytes().to_vec();
+    b.extend(b"free");
+    b.extend(UPRIGHT);
+    std::fs::OpenOptions::new().append(true).open(p)?.write_all(&b)
+}
+
+fn is_upright(p: &Path) -> bool {
+    let mut end = vec![];
+    let read = std::fs::File::open(p).and_then(|mut f| {
+        f.seek(SeekFrom::End(-(UPRIGHT.len() as i64)))?;
+        f.read_to_end(&mut end)
+    });
+    read.is_ok() && end == UPRIGHT
+}
+
+/// Clockwise turn that brings a playfield into its area
+pub fn auto_turn(img: Vec2, area: Vec2, upright: bool) -> f32 {
+    if !upright && img.x > img.y && area.y > area.x { 90.0 } else { 0.0 }
 }
 
 fn blur(src: &ColorImage) -> ColorImage {
@@ -241,6 +271,7 @@ impl Video {
         let i2 = info.clone();
         let (tx, rx) = sync_channel(6);
         let alpha = webm || !is_video(path);
+        let upright = is_upright(path);
         let proc = Proc::start(c, move |pipes| {
             let Some((out, err)) = pipes else {
                 let _ = i2.set(VideoInfo::default());
@@ -260,7 +291,8 @@ impl Video {
                 let _ = i2.set(i);
             });
             let mut r = BufReader::with_capacity(1 << 20, out);
-            while let Some(f) = read_pam(&mut r, alpha) {
+            while let Some(mut f) = read_pam(&mut r, alpha) {
+                f.upright = upright;
                 if tx.send(f).is_err() {
                     break;
                 }
@@ -362,7 +394,7 @@ impl Media {
                         }
                     };
                     drop(list);
-                    let f = load_still(&key.0, key.1, ff.as_deref());
+                    let f = load_still(&key.0, key.1, ff.as_deref()).map(|f| Frame { upright: is_upright(&key.0), ..f });
                     if dtx.send((key, f)).is_err() {
                         break;
                     }
@@ -566,6 +598,24 @@ mod tests {
                 assert_eq!(at(t, j), t as u64 / 2, "{t} {j}");
             }
         }
+    }
+
+    #[test]
+    fn upright_recordings_stay_upright() {
+        let (wide, tall) = (vec2(1920.0, 1080.0), vec2(450.0, 1080.0));
+        assert_eq!(auto_turn(wide, tall, false), 90.0);
+        assert_eq!(auto_turn(wide, tall, true), 0.0);
+        assert_eq!((auto_turn(wide, wide, false), auto_turn(tall, tall, false)), (0.0, 0.0));
+
+        let p = std::env::temp_dir().join(format!("vpx_loader_upright_{}.png", std::process::id()));
+        image::RgbaImage::new(4, 2).save(&p).unwrap();
+        assert!(!is_upright(&p));
+        mark_upright(&p).unwrap();
+        assert!(is_upright(&p));
+        assert!(load_still(&p, 100, None).is_some(), "the picture can still be read");
+        std::fs::write(&p, "x").unwrap();
+        assert!(!is_upright(&p));
+        std::fs::remove_file(p).unwrap();
     }
 
     #[test]

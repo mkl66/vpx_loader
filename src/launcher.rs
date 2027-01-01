@@ -90,6 +90,13 @@ pub struct Session {
 /// Without a readable log, the table counts as loaded after this time as soon as there is a window.
 const NO_LOG_TIMEOUT: Duration = Duration::from_secs(20);
 
+/// Picture system for VPX on Linux, unless the user has chosen one (`set` reads the environment). Left to itself, VPX takes
+/// Wayland, which shows us neither its windows nor the keys pressed in them: no F10 and no recording. Without X11 it still starts.
+#[cfg_attr(windows, allow(dead_code))]
+fn video_driver(set: impl Fn(&str) -> bool) -> Option<(&'static str, &'static str)> {
+    (!["SDL_VIDEO_DRIVER", "SDL_VIDEODRIVER"].into_iter().any(set)).then_some(("SDL_VIDEO_DRIVER", "x11,wayland"))
+}
+
 impl Session {
     /// `command` is for example "-Play". `prefs` and `ini` are only passed on if they differ from the default.
     pub fn start(exe: &Path, command: Option<&str>, table: Option<&Path>, prefs: &Path, custom_prefs: bool, ini: Option<&Path>) -> Result<Self, String> {
@@ -102,6 +109,8 @@ impl Session {
             c.arg("-Ini").arg(i);
         }
         c.args(command).args(table);
+        #[cfg(not(windows))]
+        c.envs(video_driver(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty())));
         if let Some(d) = exe.parent() {
             c.current_dir(d);
         }
@@ -143,6 +152,14 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vpx_runs_where_we_can_see_it() {
+        assert_eq!(video_driver(|_| false), Some(("SDL_VIDEO_DRIVER", "x11,wayland")));
+        // An own choice counts, under the old name as well
+        assert_eq!(video_driver(|k| k == "SDL_VIDEO_DRIVER"), None);
+        assert_eq!(video_driver(|k| k == "SDL_VIDEODRIVER"), None);
+    }
 
     #[test]
     fn follows_log() {

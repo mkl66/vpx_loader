@@ -95,6 +95,8 @@ pub struct App {
     pub capture_key: (bool, bool),
     /// Result of a recording, shown again after the game
     pub capture_note: Option<String>,
+    /// The display during a recording lies in front of the game
+    pub capture_float: bool,
     scan_rx: Option<Receiver<Scan>>,
     watch_rx: Option<Receiver<()>>,
     _watcher: Option<notify::RecommendedWatcher>,
@@ -181,6 +183,7 @@ impl App {
             capture: Capture::Off,
             capture_key: (false, false),
             capture_note: None,
+            capture_float: false,
             scan_rx: None,
             watch_rx: None,
             _watcher: None,

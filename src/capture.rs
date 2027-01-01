@@ -5,7 +5,7 @@ use crate::config::tr;
 use crate::input::Act;
 use crate::launcher::Phase;
 use crate::library::{rank, split_media};
-use crate::media::ffmpeg_command;
+use crate::media::{ffmpeg_command, mark_upright};
 use crate::rotate;
 use crate::view::{ACCENT, font};
 use crate::win::{self, Win};
@@ -20,6 +20,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 const TITLE: &str = "VPX Loader Capture";
+/// The display during a recording, where it is a window of its own
+const FLOAT_TITLE: &str = "VPX Loader Recording";
 /// Medium and window title of VPX
 const SCREENS: [(&str, &str); 4] = [
     ("Playfield", "Visual Pinball Player"),
@@ -298,6 +300,8 @@ struct Job {
     part: PathBuf,
     video: bool,
     secs: u32,
+    /// The table stands upright in a playfield that may be in landscape: the desktop view
+    upright: bool,
 }
 
 impl Job {
@@ -370,6 +374,9 @@ impl Job {
     fn keep(&self) -> Result<PathBuf, String> {
         for f in replaced(&list(&self.dir), &self.name, &self.stem, self.video) {
             trash::delete(f).map_err(|e| e.to_string())?;
+        }
+        if self.upright {
+            mark_upright(&self.part).map_err(|e| e.to_string())?;
         }
         let to = self.dir.join(format!("({}) {}.{}", self.name, self.stem, if self.video { "mp4" } else { "png" }));
         std::fs::rename(&self.part, &to).map_err(|e| e.to_string())?;
@@ -547,7 +554,9 @@ impl App {
             // Without "(…)" in front, the file does not count as a medium until it is finished
             let part = dir.join(format!("{} {stem}.capture", s.medium));
             let plan = plan(&ff, s.win, video, secs, enc, &part);
-            let job = Job { plan, medium: s.medium, name: s.name.clone(), stem: stem.clone(), dir: dir.clone(), part, video, secs: if video { secs } else { 0 } };
+            let upright = s.medium == "Playfield" && self.turns() == 0;
+            let secs = if video { secs } else { 0 };
+            let job = Job { plan, medium: s.medium, name: s.name.clone(), stem: stem.clone(), dir: dir.clone(), part, video, secs, upright };
             let (tx, stop) = (tx.clone(), stop.clone());
             threads.push(std::thread::spawn(move || {
                 let _ = tx.send(job.run(&stop));
@@ -569,12 +578,15 @@ impl App {
 
     pub fn draw_capture(&mut self, ctx: &egui::Context) {
         const COLS: f32 = 520.0;
-        // Only Windows keeps a window in front of the game out of the recording
+        let front = win::front_stays_out();
         let (lines, active) = match &self.capture {
             Capture::Popup(p) => (118.0 + p.rows() as f32 * 38.0, true),
-            Capture::Recording(_) if cfg!(windows) => (40.0, false),
-            Capture::Done(t, _) if cfg!(windows) => (20.0 + 20.0 * t.lines().count() as f32, false),
-            _ => return,
+            Capture::Recording(_) if front => (40.0, false),
+            Capture::Done(t, _) if front => (20.0 + 20.0 * t.lines().count() as f32, false),
+            _ => {
+                self.capture_float = false;
+                return;
+            }
         };
         let mut capture = std::mem::take(&mut self.capture);
         // Laid out on the turned playfield screen like everything else, then turned onto it
@@ -586,9 +598,15 @@ impl App {
         let top = if active { (l.y - hh) / 2.0 } else { l.y / 60.0 };
         let r = rotate::rect_to_screen(Rect::from_min_size(pos2((l.x - px) / 2.0, top), vec2(px, hh)), vec2(w as f32, h as f32), turns);
         let rect = [x + r.min.x as i32, y + r.min.y as i32, r.width() as i32, r.height() as i32];
-        let vb = egui::ViewportBuilder::default().with_title(TITLE).with_decorations(false).with_taskbar(false).with_always_on_top().with_active(active);
+        // On Linux nothing but a window that the window manager does not know lies above a full-screen game. It becomes one
+        // before it is shown, so it stays hidden for its first frame.
+        let float = win::FLOATS && !active;
+        self.capture_float &= float;
+        let title = if float { FLOAT_TITLE } else { TITLE };
+        let vb = egui::ViewportBuilder::default().with_title(title).with_decorations(false).with_taskbar(false).with_active(active);
+        let vb = if float { vb.with_visible(self.capture_float) } else { vb.with_always_on_top() };
         let (mut clicked, mut close) = (None, false);
-        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(TITLE), vb, |ctx, _| {
+        ctx.show_viewport_immediate(egui::ViewportId::from_hash_of(title), vb, |ctx, _| {
             close = ctx.input(|i| i.viewport().close_requested());
             let screen = ctx.content_rect();
             let r = Rect::from_min_size(screen.min, rotate::logical(screen.size(), turns));
@@ -619,7 +637,10 @@ impl App {
             });
             rotate::shapes(ctx, r, turns);
         });
-        let own = win::own_window(TITLE);
+        if float {
+            self.capture_float = win::float(title, rect);
+        }
+        let own = win::own_window(TITLE).filter(|_| !float);
         match &mut capture {
             Capture::Popup(p) => {
                 if let Some(h) = own.filter(|_| !p.placed) {

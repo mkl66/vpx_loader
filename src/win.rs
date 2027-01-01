@@ -251,6 +251,18 @@ pub fn set_topmost(h: HWND, on: bool) {
 /// Topmost windows stay in front here, even if another program takes the focus
 pub fn keep_in_front(_: Win) {}
 
+/// Windows keeps what lies in front of a window out of its recording.
+pub fn front_stays_out() -> bool {
+    true
+}
+
+/// Only needed on Linux: here "always on top" is enough
+pub const FLOATS: bool = false;
+
+pub fn float(_: &str, _: [i32; 4]) -> bool {
+    false
+}
+
 pub fn place_behind(h: HWND, front: HWND) {
     restack(h, front);
 }

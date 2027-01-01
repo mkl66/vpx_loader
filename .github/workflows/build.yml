@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends libasound2-dev libudev-dev pkg-config \
-            xvfb openbox xdotool xterm imagemagick ffmpeg fontconfig fonts-dejavu-core libgl1-mesa-dri libgl1 libegl1 \
+            xvfb openbox xcompmgr xdotool xterm imagemagick ffmpeg fontconfig fonts-dejavu-core libgl1-mesa-dri libgl1 libegl1 \
             libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2
 
       - uses: dtolnay/rust-toolchain@stable

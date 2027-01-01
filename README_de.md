@@ -52,7 +52,9 @@ Eigene Daten liegen in `%APPDATA%\vpx_loader`, unter Linux in `~/.config/vpx_loa
 - Gebraucht werden `ffmpeg` sowie ALSA und udev (`libasound2`, `libudev1`), die fast überall schon vorhanden sind.
 - Die Einstellungen von VPX sucht es in `~/.local/share/VPinballX/10.9`, `VPinballX_BGFX` im PATH. Beides lässt sich unter
   *Menü › Optionen* ändern.
-- Diese Fassung ist neu und bisher nur automatisch auf einem virtuellen Bildschirm geprüft, noch nicht mit einem echten VPX.
+- Auch VPX wird über X11 gestartet (`SDL_VIDEO_DRIVER=x11,wayland`), denn unter Wayland sieht kein anderes Programm seine
+  Fenster und Tasten: F10 und Aufnahmen gingen nicht. VPX hat dann kein HDR. Wer `SDL_VIDEO_DRIVER` selbst setzt, zum
+  Beispiel auf `wayland`, dessen Wert gilt.
 
 ## Tasten
 
@@ -192,7 +194,10 @@ F10 öffnet ein kleines Fenster vor dem laufenden Tisch. Zur Wahl stehen die Scr
   Fensters und mit 60 Bildern/s, ohne Ton.
 - Vorhandene Dateien werden erst nach einem zweiten Enter ersetzt und landen im Papierkorb.
 - F10 beendet vorzeitig. Wird der Tisch geschlossen, bleibt die Aufnahme bis dahin erhalten.
-- Unter Windows ist die Anzeige der Restzeit vor dem Tisch nicht in der Aufnahme.
+- Eine kleine Anzeige vor dem Tisch zeigt, wie lange die Aufnahme schon läuft, und danach, ob sie gespeichert wurde. Sie ist
+  nicht in der Aufnahme. Unter Linux braucht sie Wayland oder einen Compositor.
+- Läuft der Tisch in der Desktop-Ansicht, wird seine Aufnahme nicht in das hochkante Playfield des Themes gedreht. Aufnahmen
+  von vor Version 1.3.4 müssen dafür neu gemacht werden.
 - Auf einem Bildschirm mit HDR wird die Aufnahme so umgerechnet, dass das SDR-Weiß von Windows zu Weiß wird, wie ohne HDR.
   Sie ist dann höchstens so groß wie 1920 × 1080 (ein 4K-Playfield wird mit 1920 × 1080 aufgenommen), sonst reichen die 60 Bilder/s nicht.
 - Auch VPX reagiert auf F10: Es schaltet den 3D-Modus um und zeichnet den Tisch kurz neu. Unter *Menü › Optionen* gibt es dafür F4 bis F9.
