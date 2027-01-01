@@ -239,6 +239,10 @@ pub fn windows_of(pid: u32) -> Vec<(Win, String)> {
     x.clients().into_iter().rev().filter(|w| x.pid(*w) == pid).map(|w| (w, kind(w).to_string())).collect()
 }
 
+pub fn client_size(w: Win) -> Option<[i32; 2]> {
+    x()?.rect(w).map(|r| [r[2], r[3]])
+}
+
 pub fn title(w: Win) -> String {
     x().map(|x| x.title(w)).unwrap_or_default()
 }

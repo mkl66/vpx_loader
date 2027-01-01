@@ -95,27 +95,68 @@ pub struct Recording {
 
 type Encoder = &'static [&'static str];
 /// The graphics card first, so that the game does not stutter
-const ENCODERS: [Encoder; 4] = [
+const ENCODERS: [Encoder; 5] = [
     &["h264_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "20", "-b:v", "0"],
     &["h264_amf", "-rc", "cqp", "-qp_i", "20", "-qp_p", "22"],
+    // Intel: first on the circuits made for it, otherwise it shares the units that also draw the game
+    &["h264_qsv", "-low_power", "1", "-global_quality", "20"],
     &["h264_qsv", "-global_quality", "20"],
     &["libx264", "-preset", "veryfast", "-crf", "18"],
 ];
 
-/// Can this ffmpeg record, and with which encoder?
-fn probe(ffmpeg: &Path) -> Result<Encoder, String> {
+/// How an encoder did with 120 pictures, two seconds of a recording
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Trial {
+    Fails,
+    Slow,
+    Keeps,
+}
+
+/// More generous than the two seconds, because starting the encoder takes its time too
+const TRIAL_TIME: Duration = Duration::from_millis(3500);
+
+/// The first encoder that keeps up. If none does, the last one that works at all: the processor.
+fn choose(trials: impl Iterator<Item = Trial>) -> Option<usize> {
+    let mut slow = None;
+    for (i, t) in trials.enumerate() {
+        match t {
+            Trial::Keeps => return Some(i),
+            Trial::Slow => slow = Some(i),
+            Trial::Fails => {}
+        }
+    }
+    slow
+}
+
+/// Can this ffmpeg record, and with which encoder? Tried in the size of the window and next to the running game, which
+/// may leave the graphics card too little time.
+fn probe(ffmpeg: &Path, [w, h]: [i32; 2]) -> Result<Encoder, String> {
     if cfg!(windows) {
         let out = ffmpeg_command(ffmpeg).args(["-h", "filter=gfxcapture"]).output().map_err(|e| e.to_string())?;
         if !String::from_utf8_lossy(&out.stdout).contains("hwnd") {
             return Err(tr("Aufnahmen brauchen ffmpeg 8.1 oder neuer", "Recording needs ffmpeg 8.1 or newer").into());
         }
     }
-    let works = |e: &Encoder| {
+    let size = format!("color=s={}x{}:r=60", w & !1, h & !1);
+    let trial = |e: &Encoder| {
         let mut c = ffmpeg_command(ffmpeg);
-        c.args(["-f", "lavfi", "-i", "color=s=640x480:r=60", "-frames:v", "3", "-pix_fmt", "yuv420p", "-c:v"]).args(*e).args(["-f", "null", "-"]);
-        c.stdout(Stdio::null()).status().is_ok_and(|s| s.success())
+        c.args(["-f", "lavfi", "-i", &size, "-frames:v", "120", "-pix_fmt", "yuv420p", "-c:v"]).args(*e).args(["-f", "null", "-"]);
+        let Ok(mut c) = c.stdin(Stdio::null()).stdout(Stdio::null()).spawn() else { return Trial::Fails };
+        let start = Instant::now();
+        loop {
+            match c.try_wait() {
+                Ok(Some(s)) if s.success() => return Trial::Keeps,
+                Ok(None) if start.elapsed() < TRIAL_TIME => std::thread::sleep(Duration::from_millis(15)),
+                r => {
+                    let _ = c.kill();
+                    let _ = c.wait();
+                    return if matches!(r, Ok(None)) { Trial::Slow } else { Trial::Fails };
+                }
+            }
+        }
     };
-    ENCODERS.into_iter().find(works).ok_or_else(|| tr("ffmpeg kann kein H.264-Video schreiben", "ffmpeg cannot write H.264 video").into())
+    let i = choose(ENCODERS.iter().map(trial));
+    i.map(|i| ENCODERS[i]).ok_or_else(|| tr("ffmpeg kann kein H.264-Video schreiben", "ffmpeg cannot write H.264 video").into())
 }
 
 /// Largest area of a recording from an HDR screen: its raw pictures are four times the size, and above this
@@ -302,7 +343,13 @@ struct Job {
     secs: u32,
     /// The table stands upright in a playfield that may be in landscape: the desktop view
     upright: bool,
+    encoder: &'static str,
 }
+
+/// An encoder that has written nothing for this long is stuck
+const STALLED: Duration = Duration::from_secs(6);
+/// How long a slow encoder may go on after the end of the recording
+const PATIENCE: Duration = Duration::from_secs(90);
 
 impl Job {
     fn run(mut self, stop: &AtomicBool) -> Result<PathBuf, String> {
@@ -334,12 +381,21 @@ impl Job {
         let logs = [Some(last_line(child.stderr.take())), encoder.as_mut().map(|e| last_line(e.stderr.take()))];
         let mut input = child.stdin.take();
         let mut end = Instant::now() + Duration::from_secs(self.secs as u64 + 4);
+        // An encoder that does not keep up with the game still has pictures to write after the end
+        let last_chance = end + PATIENCE;
+        let (mut written, mut progress) = (0, Instant::now());
+        let mut asked = false;
         let status = loop {
             let last = encoder.as_mut().unwrap_or(&mut child);
             if let Some(s) = last.try_wait().map_err(|e| e.to_string())? {
                 break Some(s);
             }
-            let late = Instant::now() > end;
+            let size = std::fs::metadata(&self.part).map_or(0, |m| m.len());
+            if size != written {
+                (written, progress) = (size, Instant::now());
+            }
+            let now = Instant::now();
+            let late = now > end && (progress.elapsed() > STALLED || now > last_chance);
             if late && input.is_none() {
                 for c in [Some(&mut child), encoder.as_mut()].into_iter().flatten() {
                     let _ = c.kill();
@@ -350,6 +406,7 @@ impl Job {
             if (late || stop.load(Ordering::Relaxed))
                 && let Some(mut i) = input.take()
             {
+                asked = late;
                 // This is how ffmpeg completes the file
                 let _ = i.write_all(b"q\n");
                 end = Instant::now() + Duration::from_secs(6);
@@ -367,7 +424,11 @@ impl Job {
         if status.is_some_and(|s| s.success()) && size > if self.video { 1500 } else { 60 } {
             return Ok(());
         }
-        Err(if log.is_empty() { tr("keine Bilder erhalten", "no pictures received").into() } else { log })
+        Err(match log.is_empty() {
+            false => log,
+            _ if asked || status.is_none() => format!("{} ({})", tr("ffmpeg wurde nicht fertig", "ffmpeg did not finish"), self.encoder),
+            _ => tr("keine Bilder erhalten", "no pictures received").into(),
+        })
     }
 
     /// Puts the recording in its place; what was there goes to the recycle bin
@@ -432,7 +493,8 @@ impl App {
             return Capture::Done(text, Instant::now());
         }
         let (tx, probe_rx) = channel();
-        std::thread::spawn(move || tx.send(probe(&ff)));
+        let size = screens.iter().filter_map(|s| win::client_size(s.win)).max_by_key(|s| s[0] as i64 * s[1] as i64);
+        std::thread::spawn(move || tx.send(probe(&ff, size.unwrap_or([1920, 1080]))));
         let name = self.tables.iter().find(|t| t.path == table).map_or_else(|| stem(&table), |t| t.title.clone());
         let files = list(&table.with_file_name("medias"));
         let sel = screens.len() + 2;
@@ -556,7 +618,7 @@ impl App {
             let plan = plan(&ff, s.win, video, secs, enc, &part);
             let upright = s.medium == "Playfield" && self.turns() == 0;
             let secs = if video { secs } else { 0 };
-            let job = Job { plan, medium: s.medium, name: s.name.clone(), stem: stem.clone(), dir: dir.clone(), part, video, secs, upright };
+            let job = Job { plan, medium: s.medium, name: s.name.clone(), stem: stem.clone(), dir: dir.clone(), part, video, secs, upright, encoder: enc[0] };
             let (tx, stop) = (tx.clone(), stop.clone());
             threads.push(std::thread::spawn(move || {
                 let _ = tx.send(job.run(&stop));
@@ -625,7 +687,11 @@ impl App {
                             0 => format!("{t} s   "),
                             s => format!("{} / {s} s   ", t.min(s)),
                         };
-                        let text = format!("{time}{} {}", key_name(self.cfg.capture_key), tr("beendet", "stops"));
+                        let text = if rec.stop.load(Ordering::Relaxed) || self.cfg.capture_video && rec.secs > 0 && t > rec.secs {
+                            tr("Wird gespeichert …", "Saving …").to_string()
+                        } else {
+                            format!("{time}{} {}", key_name(self.cfg.capture_key), tr("beendet", "stops"))
+                        };
                         paint.circle_filled(pos2(r.left() + 24.0 * u, r.center().y), 8.0 * u, Color32::from_rgb(230, 40, 40));
                         paint.text(pos2(r.left() + 46.0 * u, r.center().y), Align2::LEFT_CENTER, text, font(19.0 * u), Color32::WHITE);
                     }
@@ -735,6 +801,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_an_encoder_that_keeps_up() {
+        use Trial::*;
+        let c = |t: &[Trial]| choose(t.iter().copied());
+        assert_eq!(c(&[Fails, Fails, Keeps, Keeps]), Some(2));
+        // A chip that is busy with the game comes after the processor
+        assert_eq!(c(&[Fails, Slow, Slow, Keeps]), Some(3));
+        assert_eq!(c(&[Fails, Slow, Slow]), Some(2));
+        assert_eq!(c(&[Fails, Fails]), None);
+    }
 
     #[test]
     fn reads_half_floats() {
